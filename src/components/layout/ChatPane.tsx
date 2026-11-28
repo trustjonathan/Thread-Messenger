@@ -114,6 +114,7 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
   const [isReadOnce, setIsReadOnce] = useState(false);
   const [lastDeliveredAt, setLastDeliveredAt] = useState<string | null>(null);
   const [lastReadAt, setLastReadAt] = useState<string | null>(null);
+  const [openMessageActionsId, setOpenMessageActionsId] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messageListContainerRef = useRef<HTMLDivElement>(null);
@@ -138,7 +139,22 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
     setIsReadOnce(false);
     setLastDeliveredAt(conversation?.lastDeliveredAt ?? null);
     setLastReadAt(conversation?.lastReadAt ?? null);
+    setOpenMessageActionsId(null);
   }, [chatId, conversation?.lastDeliveredAt, conversation?.lastReadAt]);
+
+  const closeMessageActions = useCallback(() => setOpenMessageActionsId(null), []);
+
+  // Only one message shows its inline action row at a time. A click anywhere
+  // outside that message closes it; the row itself stays in normal flow.
+  useEffect(() => {
+    if (!openMessageActionsId) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest('[data-message-actions-root]')) closeMessageActions();
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => document.removeEventListener('mousedown', handlePointerDown);
+  }, [openMessageActionsId, closeMessageActions]);
 
   useEffect(() => {
     const el = composerRef.current;
@@ -872,12 +888,20 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
           const showDateSeparator =
             !prevMsg ||
             new Date(msg.createdAt).toDateString() !== new Date(prevMsg.createdAt).toDateString();
+          const messageKey = msg.id || msg.clientId;
+          const canOpenActions = isOwn && !!msg.id;
+          const isActionsOpen = canOpenActions && openMessageActionsId === messageKey;
+          const toggleMessageActions = () =>
+            setOpenMessageActionsId((current) => (current === messageKey ? null : messageKey));
 
           return (
-            <div key={msg.id || msg.clientId} className="thread-animate-in">
+            <div key={messageKey} className="thread-animate-in">
               {showDateSeparator && <DateSeparator date={msg.createdAt} />}
 
-              <div className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'}`}>
+              <div
+                data-message-actions-root=""
+                className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'}`}
+              >
                 {groupTitle && (() => {
                   const sender = groupMembers.find((m) => m.userId === msg.senderId);
                   if (!sender) return null;
@@ -894,26 +918,43 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
                   );
                 })()}
 
-                <div className="flex max-w-[88%] items-end gap-1.5">
-                  {isOwn && !!msg.id && (
-                    <MessageActions
-                      body={msg.body}
-                      canEdit={canEditMessage(msg)}
-                      onEdit={(body) => handleEditMessage(msg, body)}
-                      onDelete={() => handleDeleteMessage(msg)}
-                    />
-                  )}
-
-                  <div
-                    className={`max-w-full whitespace-pre-wrap break-words px-4 py-2.5 text-sm leading-[1.45] sm:max-w-md ${
-                      isOwn
-                        ? 'thread-bubble-own bg-thread-bubble-mine text-thread-bubble-mine-text'
-                        : 'thread-bubble-other bg-thread-bubble-theirs text-thread-bubble-theirs-text'
-                    }`}
-                  >
-                    {msg.body}
-                  </div>
+                <div
+                  role={canOpenActions ? 'button' : undefined}
+                  tabIndex={canOpenActions ? 0 : undefined}
+                  aria-label={canOpenActions ? `Message actions for ${msg.body}` : undefined}
+                  aria-expanded={canOpenActions ? isActionsOpen : undefined}
+                  aria-controls={isActionsOpen ? `message-actions-${messageKey}` : undefined}
+                  onClick={canOpenActions ? toggleMessageActions : undefined}
+                  onKeyDown={
+                    canOpenActions
+                      ? (event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            toggleMessageActions();
+                          }
+                        }
+                      : undefined
+                  }
+                  className={`max-w-full whitespace-pre-wrap break-words px-4 py-2.5 text-sm leading-[1.45] sm:max-w-md ${
+                    isOwn
+                      ? 'thread-bubble-own bg-thread-bubble-mine text-thread-bubble-mine-text'
+                      : 'thread-bubble-other bg-thread-bubble-theirs text-thread-bubble-theirs-text'
+                  } ${canOpenActions ? 'cursor-pointer transition-transform hover:-translate-y-px focus:outline-none focus-visible:ring-2 focus-visible:ring-thread-accent-2' : ''}`}
+                >
+                  {msg.body}
                 </div>
+
+                {canOpenActions && (
+                  <MessageActions
+                    id={`message-actions-${messageKey}`}
+                    isOpen={isActionsOpen}
+                    body={msg.body}
+                    canEdit={canEditMessage(msg)}
+                    onClose={closeMessageActions}
+                    onEdit={(body) => handleEditMessage(msg, body)}
+                    onDelete={() => handleDeleteMessage(msg)}
+                  />
+                )}
 
                 <div className="mt-1 flex items-center gap-1.5 px-1 text-[11px] text-thread-muted">
                   <span>{formatTime(msg.createdAt)}</span>

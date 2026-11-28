@@ -114,20 +114,20 @@ export const SELECTORS = {
       page.getByRole('button', { name: 'Read-once message' }),
     readOnceBadge: (page: Page) =>
       page.getByLabel('Read once'),
-    messageActions: (page: Page) =>
-      page.getByRole('button', { name: 'Message actions' }),
-    // Scope to the bubble under test: an optimistic send has no actions until
-    // the server assigns an id, so the last button may belong to an older message.
+    // Own message bubbles are the action trigger; the row renders inline below
+    // the bubble instead of in a popover.
     messageActionsFor: (page: Page, body: string) =>
-      SELECTORS.chat
-        .messageHistory(page)
-        .getByText(body, { exact: true })
-        .locator('..')
-        .getByRole('button', { name: 'Message actions' }),
+      SELECTORS.chat.messageHistory(page).getByText(body, { exact: true }),
+    messageActionsRow: (page: Page) =>
+      page.getByRole('group', { name: 'Message actions' }),
+    copyMenuItem: (page: Page) =>
+      page.getByRole('button', { name: 'Copy message' }),
     editMenuItem: (page: Page) =>
-      page.getByRole('menuitem', { name: 'Edit' }),
+      page.getByRole('button', { name: 'Edit message' }),
     deleteMenuItem: (page: Page) =>
-      page.getByRole('menuitem', { name: 'Delete' }),
+      page.getByRole('button', { name: 'Delete message' }),
+    copiedLabel: (page: Page) =>
+      page.getByText('Copied', { exact: true }),
     editInput: (page: Page) =>
       page.getByRole('textbox', { name: 'Edit message' }),
     saveEditButton: (page: Page) =>

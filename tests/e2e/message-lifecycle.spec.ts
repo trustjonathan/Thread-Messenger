@@ -44,6 +44,7 @@ test.describe('Message lifecycle', () => {
     await expect(history.getByText(body, { exact: true })).toBeVisible();
 
     await SELECTORS.chat.messageActionsFor(page, body).click();
+    await expect(SELECTORS.chat.messageActionsRow(page)).toBeVisible();
     await SELECTORS.chat.editMenuItem(page).click();
     await SELECTORS.chat.editInput(page).fill(editedBody);
     await SELECTORS.chat.saveEditButton(page).click();
@@ -63,10 +64,32 @@ test.describe('Message lifecycle', () => {
     await expect(history.getByText(body, { exact: true })).toBeVisible();
 
     await SELECTORS.chat.messageActionsFor(page, body).click();
+    await expect(SELECTORS.chat.messageActionsRow(page)).toBeVisible();
     await SELECTORS.chat.deleteMenuItem(page).click();
     await SELECTORS.chat.confirmDeleteButton(page).click();
 
     await expect(history.getByText(body, { exact: true })).toHaveCount(0);
+  });
+
+  test('copy shows inline feedback and copies the message', async ({ page }) => {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto(ROUTES.chat(ALICE_CONVERSATION));
+    await waitForChatHistoryReady(page);
+
+    const history = SELECTORS.chat.messageHistory(page);
+    const body = `Copy me ${Date.now()}`;
+    await SELECTORS.chat.messageInput(page).fill(body);
+    await SELECTORS.chat.sendButton(page).click();
+    await expect(history.getByText(body, { exact: true })).toBeVisible();
+
+    await SELECTORS.chat.messageActionsFor(page, body).click();
+    await SELECTORS.chat.copyMenuItem(page).click();
+    await expect(SELECTORS.chat.copiedLabel(page)).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(body);
+
+    // Clicking the bubble again closes the inline row.
+    await SELECTORS.chat.messageActionsFor(page, body).click();
+    await expect(SELECTORS.chat.messageActionsRow(page)).toHaveCount(0);
   });
 
   test('read-once messages disappear after leaving the chat', async ({ page }) => {
