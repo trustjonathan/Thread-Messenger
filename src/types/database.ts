@@ -46,6 +46,7 @@ export type Database = {
         Row: {
           conversation_id: string
           joined_at: string
+          last_delivered_at: string | null
           last_read_at: string
           removed_at: string | null
           role: string
@@ -54,6 +55,7 @@ export type Database = {
         Insert: {
           conversation_id: string
           joined_at?: string
+          last_delivered_at?: string | null
           last_read_at?: string
           removed_at?: string | null
           role?: string
@@ -62,6 +64,7 @@ export type Database = {
         Update: {
           conversation_id?: string
           joined_at?: string
+          last_delivered_at?: string | null
           last_read_at?: string
           removed_at?: string | null
           role?: string
@@ -157,7 +160,9 @@ export type Database = {
           client_id: string
           conversation_id: string
           created_at: string
+          edited_at: string | null
           id: string
+          is_read_once: boolean
           sender_id: string
         }
         Insert: {
@@ -165,7 +170,9 @@ export type Database = {
           client_id: string
           conversation_id: string
           created_at?: string
+          edited_at?: string | null
           id?: string
+          is_read_once?: boolean
           sender_id: string
         }
         Update: {
@@ -173,7 +180,9 @@ export type Database = {
           client_id?: string
           conversation_id?: string
           created_at?: string
+          edited_at?: string | null
           id?: string
+          is_read_once?: boolean
           sender_id?: string
         }
         Relationships: [
@@ -296,11 +305,35 @@ export type Database = {
           last_message_sender_id: string
           member_count: number
           other_display_name: string | null
+          other_last_delivered_at: string | null
+          other_last_read_at: string | null
           other_user_id: string | null
           other_username: string | null
           unread_count: number
         }[]
       }
+      consume_read_once: { Args: { p_conversation_id: string }; Returns: string[] }
+      delete_message: { Args: { p_message_id: string }; Returns: undefined }
+      edit_message: {
+        Args: { p_body: string; p_message_id: string }
+        Returns: {
+          body: string
+          client_id: string
+          conversation_id: string
+          created_at: string
+          edited_at: string | null
+          id: string
+          is_read_once: boolean
+          sender_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "messages"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      mark_delivered: { Args: { p_conversation_id: string }; Returns: undefined }
       add_group_members: { Args: { p_conversation_id: string; p_usernames: string[] }; Returns: { out_username: string; out_status: string }[] }
       create_group: { Args: { p_title: string; p_member_usernames: string[] }; Returns: string }
       delete_group: { Args: { p_conversation_id: string }; Returns: undefined }
@@ -336,13 +369,15 @@ export type Database = {
         }[]
       }
       send_message: {
-        Args: { p_body: string; p_client_id: string; p_conversation_id: string }
+        Args: { p_body: string; p_client_id: string; p_conversation_id: string; p_is_read_once?: boolean }
         Returns: {
           body: string
           client_id: string
           conversation_id: string
           created_at: string
+          edited_at: string | null
           id: string
+          is_read_once: boolean
           sender_id: string
         }
         SetofOptions: {

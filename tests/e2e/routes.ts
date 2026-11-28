@@ -106,6 +106,36 @@ export const SELECTORS = {
       page.getByRole('img', { name: 'Sending' }),
     sentIndicator: (page: Page) =>
       page.getByRole('img', { name: 'Sent' }),
+    deliveredIndicator: (page: Page) =>
+      page.getByRole('img', { name: 'Delivered' }),
+    readIndicator: (page: Page) =>
+      page.getByRole('img', { name: 'Read', exact: true }),
+    readOnceToggle: (page: Page) =>
+      page.getByRole('button', { name: 'Read-once message' }),
+    readOnceBadge: (page: Page) =>
+      page.getByLabel('Read once'),
+    messageActions: (page: Page) =>
+      page.getByRole('button', { name: 'Message actions' }),
+    // Scope to the bubble under test: an optimistic send has no actions until
+    // the server assigns an id, so the last button may belong to an older message.
+    messageActionsFor: (page: Page, body: string) =>
+      SELECTORS.chat
+        .messageHistory(page)
+        .getByText(body, { exact: true })
+        .locator('..')
+        .getByRole('button', { name: 'Message actions' }),
+    editMenuItem: (page: Page) =>
+      page.getByRole('menuitem', { name: 'Edit' }),
+    deleteMenuItem: (page: Page) =>
+      page.getByRole('menuitem', { name: 'Delete' }),
+    editInput: (page: Page) =>
+      page.getByRole('textbox', { name: 'Edit message' }),
+    saveEditButton: (page: Page) =>
+      page.getByRole('button', { name: 'Save edit' }),
+    confirmDeleteButton: (page: Page) =>
+      page.getByRole('button', { name: 'Delete', exact: true }),
+    editedLabel: (page: Page) =>
+      page.getByLabel('Edited'),
     // Send failures currently render only the generic retry affordance; the
     // human-readable error code is not surfaced in the chat UI.
     sendFailureNotice: (page: Page) =>

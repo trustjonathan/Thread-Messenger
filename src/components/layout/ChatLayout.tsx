@@ -4,6 +4,7 @@ import {
   listConversations,
   subscribeToUserMessages,
   getCurrentUser,
+  markDelivered,
 } from '@/lib/apiClient';
 import type { ConversationSummary, CurrentUser, Message } from '@/types/api';
 import { Sidebar } from './Sidebar';
@@ -79,12 +80,17 @@ export default function ChatLayout() {
       currentUser.id,
       (incomingMsg: Message) => {
         const activeId = chatIdRef.current;
+        const isOwnMessage = incomingMsg.senderId === currentUser.id;
+
+        // Reaching the device is distinct from opening the chat, so only
+        // delivery is acknowledged here; read state is set by ChatPane.
+        if (!isOwnMessage) markDelivered(incomingMsg.conversationId).catch(() => {});
+
         setChats((prev) =>
           prev.map((conv) => {
             if (conv.conversationId !== incomingMsg.conversationId) return conv;
 
             const isActive = conv.conversationId === activeId;
-            const isOwnMessage = incomingMsg.senderId === currentUser.id;
             const newUnread =
               isActive || isOwnMessage
                 ? (conv.unreadCount || 0)
@@ -103,8 +109,19 @@ export default function ChatLayout() {
           })
         );
       },
-      () => {
-        fetchConversations(true);
+      {
+        onResync: () => {
+          fetchConversations(true);
+        },
+        onUpdate: () => {
+          fetchConversations(true);
+        },
+        onDelete: () => {
+          fetchConversations(true);
+        },
+        onReceipt: () => {
+          fetchConversations(true);
+        },
       }
     );
 
@@ -155,6 +172,10 @@ export default function ChatLayout() {
   const handleBack = () => {
     navigate('/chats');
   };
+
+  const activeConversation = chatId
+    ? chats.find((conv) => conv.conversationId === chatId) ?? null
+    : null;
 
   // Keyboard: Esc on desktop closes open chat, AI pane, or new-chat pane
   useEffect(() => {
@@ -240,6 +261,7 @@ export default function ChatLayout() {
           ) : chatId ? (
             <ChatPane
               chatId={chatId}
+              conversation={activeConversation}
               onBack={handleBack}
               onMessageSent={handleMessageSent}
             />

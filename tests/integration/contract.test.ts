@@ -11,6 +11,12 @@ import {
   newClientId,
   createGroup,
   listGroupMembers,
+  markRead,
+  markDelivered,
+  editMessage,
+  deleteMessage,
+  consumeReadOnce,
+  listConversations,
 } from '../../src/lib/api';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '../../src/types/database';
@@ -26,6 +32,7 @@ describe('Real Stack Integration Tests (Real JWTs)', { timeout: 40000 }, () => {
 
   let usernameA: string;
   let usernameB: string;
+  let usernameC: string;
 
   beforeAll(async () => {
     const rootClient = createTestClient();
@@ -33,7 +40,7 @@ describe('Real Stack Integration Tests (Real JWTs)', { timeout: 40000 }, () => {
 
     usernameA = `user_a_${timestamp.toString(36)}`;
     usernameB = `user_b_${timestamp.toString(36)}`;
-    const usernameC = `user_c_${timestamp.toString(36)}`;
+    usernameC = `user_c_${timestamp.toString(36)}`;
 
     // 1. Sign up User A
     const { data: authA, error: errA } = await rootClient.auth.signUp({
@@ -231,7 +238,10 @@ describe('Real Stack Integration Tests (Real JWTs)', { timeout: 40000 }, () => {
     // Changes a brief moment to attach its server-side listener. Without this
     // settle delay, a fast send can race channel registration and be missed.
     await subscribedPromise;
-    await new Promise((r) => setTimeout(r, 250));
+    // The shared channel registers several postgres_changes filters (message
+    // INSERT/UPDATE/DELETE plus member receipts); give Realtime time to attach
+    // every server-side listener before the first send.
+    await new Promise((r) => setTimeout(r, 1000));
 
     // User D sends a message to stranger conversation DC (User E should NOT receive it)
     await sendMessage(
@@ -247,7 +257,7 @@ describe('Real Stack Integration Tests (Real JWTs)', { timeout: 40000 }, () => {
 
     // Wait up to 5s for delivery
     const start = Date.now();
-    while (receivedMessages.length === 0 && Date.now() - start < 8000) {
+    while (receivedMessages.length === 0 && Date.now() - start < 10000) {
       await new Promise((r) => setTimeout(r, 100));
     }
 
@@ -276,5 +286,125 @@ describe('Real Stack Integration Tests (Real JWTs)', { timeout: 40000 }, () => {
     const loadRes = await loadMessages({ conversationId, limit: 10 }, clientA);
     expect(loadRes.error).toBeNull();
     expect(loadRes.data?.messages.some((m) => m.body === 'Group hello')).toBe(true);
+  });
+
+  describe('message lifecycle', () => {
+    let conversationId: string;
+
+    beforeAll(async () => {
+      const convRes = await getOrCreateDirectConversation(userCId, clientB);
+      expect(convRes.error).toBeNull();
+      conversationId = convRes.data!;
+    });
+
+    it('read-once sends are allowed in direct chats and rejected in groups', async () => {
+      const sent = await sendMessage(
+        {
+          conversationId,
+          body: 'Lifecycle read-once message',
+          clientId: newClientId(),
+          isReadOnce: true,
+        },
+        clientB
+      );
+      expect(sent.error).toBeNull();
+      expect(sent.data?.isReadOnce).toBe(true);
+
+      const groupRes = await createGroup(`Lifecycle group ${Date.now()}`, [usernameC], clientB);
+      expect(groupRes.error).toBeNull();
+      const groupId = groupRes.data!;
+
+      const rejected = await sendMessage(
+        {
+          conversationId: groupId,
+          body: 'Read-once in a group should fail',
+          clientId: newClientId(),
+          isReadOnce: true,
+        },
+        clientB
+      );
+      expect(rejected.data).toBeNull();
+      expect(rejected.error?.code).toBe('VALIDATION_ERROR');
+    });
+
+    it('mark_delivered and mark_read expose the other member’s receipt timestamps', async () => {
+      const delivered = await markDelivered(conversationId, clientC);
+      expect(delivered.error).toBeNull();
+
+      const read = await markRead(conversationId, clientC);
+      expect(read.error).toBeNull();
+
+      const summaries = await listConversations(clientB);
+      expect(summaries.error).toBeNull();
+      const summary = summaries.data?.find((conv) => conv.conversationId === conversationId);
+      expect(summary?.lastDeliveredAt).toBeTruthy();
+      expect(summary?.lastReadAt).toBeTruthy();
+      expect(Date.parse(summary!.lastReadAt!) >= Date.parse(summary!.lastDeliveredAt!)).toBe(true);
+    });
+
+    it('edit is sender-only and adds edited_at', async () => {
+      const sent = await sendMessage(
+        { conversationId, body: 'Original lifecycle body', clientId: newClientId() },
+        clientB
+      );
+      expect(sent.error).toBeNull();
+      const messageId = sent.data!.id;
+
+      const denied = await editMessage({ messageId, body: 'Not allowed' }, clientC);
+      expect(denied.data).toBeNull();
+      expect(denied.error?.code).toBe('NOT_ALLOWED');
+
+      const edited = await editMessage({ messageId, body: 'Edited lifecycle body' }, clientB);
+      expect(edited.error).toBeNull();
+      expect(edited.data?.body).toBe('Edited lifecycle body');
+      expect(edited.data?.editedAt).toBeTruthy();
+    });
+
+    it('delete is sender-only and removes the message for both members', async () => {
+      const sent = await sendMessage(
+        { conversationId, body: 'Delete me from the stack', clientId: newClientId() },
+        clientB
+      );
+      expect(sent.error).toBeNull();
+      const messageId = sent.data!.id;
+
+      const denied = await deleteMessage(messageId, clientC);
+      expect(denied.error?.code).toBe('NOT_ALLOWED');
+
+      const deleted = await deleteMessage(messageId, clientB);
+      expect(deleted.error).toBeNull();
+
+      const forB = await loadMessages({ conversationId }, clientB);
+      const forC = await loadMessages({ conversationId }, clientC);
+      expect(forB.data?.messages.some((m) => m.id === messageId)).toBe(false);
+      expect(forC.data?.messages.some((m) => m.id === messageId)).toBe(false);
+    });
+
+    it('consume_read_once burns only read messages and only for the receiver', async () => {
+      const toConsume = await sendMessage(
+        {
+          conversationId,
+          body: 'Burn after reading',
+          clientId: newClientId(),
+          isReadOnce: true,
+        },
+        clientB
+      );
+      expect(toConsume.error).toBeNull();
+
+      await markRead(conversationId, clientC);
+
+      // The sender cannot consume their own read-once message.
+      const senderConsume = await consumeReadOnce(conversationId, clientB);
+      expect(senderConsume.error).toBeNull();
+      expect(senderConsume.data).not.toContain(toConsume.data!.id);
+
+      const receiverConsume = await consumeReadOnce(conversationId, clientC);
+      expect(receiverConsume.error).toBeNull();
+      expect(receiverConsume.data).toContain(toConsume.data!.id);
+
+      const forB = await loadMessages({ conversationId }, clientB);
+      expect(forB.data?.messages.some((m) => m.id === toConsume.data!.id)).toBe(false);
+    });
   });
 });
