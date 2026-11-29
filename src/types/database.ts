@@ -304,6 +304,7 @@ export type Database = {
           last_message_id: string
           last_message_sender_id: string
           member_count: number
+          other_avatar_seed: string | null
           other_display_name: string | null
           other_last_delivered_at: string | null
           other_last_read_at: string | null
@@ -344,7 +345,7 @@ export type Database = {
       }
       search_users_by_prefix: {
         Args: { p_query: string }
-        Returns: { id: string; username: string; display_name: string }[]
+        Returns: { id: string; username: string; display_name: string; avatar_seed: string | null }[]
       }
       search_messages: {
         Args: { p_query: string }
@@ -363,6 +364,7 @@ export type Database = {
       search_user_by_username: {
         Args: { p_username: string }
         Returns: {
+          avatar_seed: string | null
           display_name: string
           id: string
           username: string

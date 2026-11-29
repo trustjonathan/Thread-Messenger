@@ -12,6 +12,7 @@ export const ROUTES = {
   chat: (conversationId: string) => `/chats/${conversationId}`,
   newChat: '/chats/new',
   settings: '/settings',
+  settingsAvatar: '/settings/avatar',
   ai: '/ai',
   privacy: '/privacy',
   terms: '/terms',

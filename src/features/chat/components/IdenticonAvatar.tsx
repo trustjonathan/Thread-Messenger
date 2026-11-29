@@ -36,7 +36,7 @@ function getInitials(label: string): string {
 }
 
 export function IdenticonAvatar({ seed, label, userId, size = 40, variant = 'identicon', className = '' }: Props) {
-  const overrideSeed = userId ? useAvatarSeedOverride(userId) : null;
+  const overrideSeed = useAvatarSeedOverride(userId);
   const h = hashSeed((overrideSeed ?? seed) || label || 'default');
   const palette = PALETTES[h % PALETTES.length];
   const initials = getInitials(label);

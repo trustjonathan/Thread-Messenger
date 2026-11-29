@@ -14,6 +14,10 @@ import { AiChat } from './AiChat';
 import { NewChatContent } from '@/features/chat/NewChatPage';
 import { useIsDesktop } from '@/hooks/useMediaQuery';
 import { useResizableSidebar } from '@/hooks/useResizableSidebar';
+import {
+  useSetAvatarSeedOverride,
+  useSetAvatarSeedOverrides,
+} from '@/lib/avatarOverride';
 import { InviteFriendsModal } from '@/features/chat/components/InviteFriendsModal';
 
 export default function ChatLayout() {
@@ -31,6 +35,8 @@ export default function ChatLayout() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const setAvatarSeedOverride = useSetAvatarSeedOverride();
+  const setAvatarSeedOverrides = useSetAvatarSeedOverrides();
 
   const chatIdRef = useRef(chatId);
   chatIdRef.current = chatId;
@@ -44,6 +50,14 @@ export default function ChatLayout() {
         setErrorCode(res.error.code);
       } else if (res?.data) {
         setChats(res.data);
+        setAvatarSeedOverrides(
+          res.data
+            .filter((conv) => conv.kind === 'direct' && conv.otherUser?.id)
+            .map((conv) => ({
+              userId: conv.otherUser!.id,
+              avatarSeed: conv.otherUser!.avatarSeed ?? null,
+            }))
+        );
       }
     } catch {
       setErrorCode('OPERATION_FAILED');
@@ -51,7 +65,7 @@ export default function ChatLayout() {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, []);
+  }, [setAvatarSeedOverrides]);
 
   useEffect(() => {
     let mounted = true;
@@ -122,6 +136,9 @@ export default function ChatLayout() {
         onReceipt: () => {
           fetchConversations(true);
         },
+        onProfileUpdate: (profile) => {
+          setAvatarSeedOverride(profile.userId, profile.avatarSeed);
+        },
       }
     );
 
@@ -130,7 +147,7 @@ export default function ChatLayout() {
         unsubscribe();
       }
     };
-  }, [currentUser?.id, fetchConversations]);
+  }, [currentUser?.id, fetchConversations, setAvatarSeedOverride]);
 
   const handleSelect = useCallback(
     (id: string) => {

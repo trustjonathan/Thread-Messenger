@@ -23,7 +23,6 @@ import type {
   GroupMember,
   MessageCursor,
 } from '@/types/api';
-import { Avatar } from '@/features/chat/components/Avatar';
 import { IdenticonAvatar } from '@/features/chat/components/IdenticonAvatar';
 import { GroupHeader } from '@/features/chat/components/GroupHeader';
 import { GroupSettingsDrawer } from '@/features/chat/components/GroupSettingsDrawer';
@@ -34,6 +33,10 @@ import { ReportModal } from '@/features/chat/components/ReportModal';
 import { BlockModal } from '@/features/chat/components/BlockModal';
 import { getHumanErrorMessage } from '@/features/chat/components/ErrorMessage';
 import { showIncomingMessageNotification } from '@/lib/notifications';
+import {
+  useSetAvatarSeedOverride,
+  useSetAvatarSeedOverrides,
+} from '@/lib/avatarOverride';
 import {
   ArrowLeft,
   MoreVertical,
@@ -50,6 +53,7 @@ interface OtherUser {
   id: string;
   username: string;
   displayName: string;
+  avatarSeed?: string | null;
 }
 
 interface ChatMessage {
@@ -115,6 +119,8 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
   const [lastDeliveredAt, setLastDeliveredAt] = useState<string | null>(null);
   const [lastReadAt, setLastReadAt] = useState<string | null>(null);
   const [openMessageActionsId, setOpenMessageActionsId] = useState<string | null>(null);
+  const setAvatarSeedOverride = useSetAvatarSeedOverride();
+  const setAvatarSeedOverrides = useSetAvatarSeedOverrides();
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messageListContainerRef = useRef<HTMLDivElement>(null);
@@ -271,6 +277,9 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
         );
         if (currentConv?.otherUser) {
           setOtherUser(currentConv.otherUser);
+          if (currentConv.otherUser.avatarSeed) {
+            setAvatarSeedOverride(currentConv.otherUser.id, currentConv.otherUser.avatarSeed);
+          }
         }
         if (currentConv?.kind === 'group') {
           setGroupTitle(currentConv.title || 'Group');
@@ -286,18 +295,25 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
     } catch {
       // Handled gracefully
     }
-  }, [chatId]);
+  }, [chatId, setAvatarSeedOverride]);
 
   useEffect(() => {
     let active = true;
     if (!chatId || !groupTitle) return;
     listGroupMembers(chatId).then((res) => {
-      if (active) setGroupMembers(res.data || []);
+      if (!active) return;
+      const members = res.data || [];
+      setGroupMembers(members);
+      setAvatarSeedOverrides(
+        members
+          .filter((member) => member.avatarSeed)
+          .map((member) => ({ userId: member.userId, avatarSeed: member.avatarSeed ?? null }))
+      );
     });
     return () => {
       active = false;
     };
-  }, [chatId, groupTitle]);
+  }, [chatId, groupTitle, setAvatarSeedOverrides]);
 
   const fetchInitialMessages = useCallback(async () => {
     if (!chatId) return;
@@ -491,6 +507,9 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
           setLastDeliveredAt(receipt.lastDeliveredAt);
           if (receipt.lastReadAt) setLastReadAt(receipt.lastReadAt);
         },
+        onProfileUpdate: (profile) => {
+          setAvatarSeedOverride(profile.userId, profile.avatarSeed);
+        },
       }
     );
 
@@ -499,7 +518,7 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
         unsubscribe();
       }
     };
-  }, [currentUserId, chatId, triggerMarkRead, fetchInitialMessages]);
+  }, [currentUserId, chatId, triggerMarkRead, fetchInitialMessages, setAvatarSeedOverride]);
 
   const handleSend = async (messageToSend?: ChatMessage) => {
     if (!chatId) return;
@@ -720,7 +739,12 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
             </div>
           ) : (
             <>
-              <Avatar name={otherDisplayName} size="sm" />
+              <IdenticonAvatar
+                seed={otherUser?.avatarSeed || otherUser?.username || otherDisplayName}
+                label={otherDisplayName}
+                size={32}
+                userId={otherUser?.id}
+              />
               <div className="min-w-0">
                 <h1 className="truncate text-sm font-semibold text-thread-text">
                   {otherDisplayName}
@@ -911,6 +935,7 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
                         seed={sender.avatarSeed || sender.userId}
                         label={sender.displayName || sender.username}
                         size={18}
+                        userId={sender.userId}
                       />
                       <span className="font-medium">{sender.displayName || sender.username}</span>
                       <span>@{sender.username}</span>

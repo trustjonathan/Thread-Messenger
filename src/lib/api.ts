@@ -47,11 +47,20 @@ export interface MessageDeleteInfo {
 }
 
 /** Optional lifecycle listeners accepted by subscribeToUserMessages. */
+/** A public profile change delivered over realtime. */
+export interface ProfileUpdate {
+  userId: string;
+  avatarSeed: string | null;
+  displayName: string | null;
+  username: string | null;
+}
+
 export interface MessageSubscriptionHandlers {
   onResync?: () => void;
   onUpdate?: (message: Message) => void;
   onDelete?: (message: MessageDeleteInfo) => void;
   onReceipt?: (receipt: ConversationReceipt) => void;
+  onProfileUpdate?: (profile: ProfileUpdate) => void;
 }
 
 export const OFFLINE_MESSAGE_SYNCED_EVENT = 'thread:offline-message-synced';
@@ -258,6 +267,7 @@ export async function searchUserByUsername(
         id: first.id,
         username: first.username,
         displayName: first.display_name,
+        avatarSeed: first.avatar_seed,
       },
       error: null,
     };
@@ -336,6 +346,7 @@ export async function listConversations(
             id: row.other_user_id,
             username: row.other_username ?? '',
             displayName: row.other_display_name ?? '',
+            avatarSeed: row.other_avatar_seed ?? null,
           }
         : null,
       memberCount: Number(row.member_count ?? 0),
@@ -862,6 +873,7 @@ type MessageListener = (message: Message) => void;
 type UpdateListener = (message: Message) => void;
 type DeleteListener = (message: MessageDeleteInfo) => void;
 type ReceiptListener = (receipt: ConversationReceipt) => void;
+type ProfileListener = (profile: ProfileUpdate) => void;
 
 interface UserSubscription {
   channel: RealtimeChannel;
@@ -870,6 +882,7 @@ interface UserSubscription {
   updateListeners: Set<UpdateListener>;
   deleteListeners: Set<DeleteListener>;
   receiptListeners: Set<ReceiptListener>;
+  profileListeners: Set<ProfileListener>;
   refCount: number;
 }
 
@@ -877,6 +890,7 @@ const userSubscriptions = new Map<string, UserSubscription>();
 
 type MessageRow = Database['public']['Tables']['messages']['Row'];
 type MemberRow = Database['public']['Tables']['conversation_members']['Row'];
+type ProfileRow = Database['public']['Tables']['profiles']['Row'];
 
 function mapMessageRow(raw: Partial<MessageRow> | null | undefined): Message | null {
   if (!raw?.id || !raw.conversation_id || !raw.sender_id || !raw.client_id || !raw.body || !raw.created_at) {
@@ -901,6 +915,16 @@ function mapReceiptRow(raw: Partial<MemberRow> | null | undefined): Conversation
     userId: raw.user_id,
     lastReadAt: raw.last_read_at ?? null,
     lastDeliveredAt: raw.last_delivered_at ?? null,
+  };
+}
+
+function mapProfileRow(raw: Partial<ProfileRow> | null | undefined): ProfileUpdate | null {
+  if (!raw?.id) return null;
+  return {
+    userId: raw.id,
+    avatarSeed: raw.avatar_seed ?? null,
+    displayName: raw.display_name ?? null,
+    username: raw.username ?? null,
   };
 }
 
@@ -1004,6 +1028,15 @@ export function subscribeToUserMessages(
       }
     );
 
+    channel.on(
+      'postgres_changes',
+      { event: 'UPDATE', schema: 'public', table: 'profiles' },
+      (payload) => {
+        const profile = mapProfileRow(payload.new as Partial<ProfileRow>);
+        if (profile) notifyListeners(sub.profileListeners, profile);
+      }
+    );
+
     channel.subscribe((status) => {
       console.log(`[${ts()}] [api] channel ${channelName} status=${status}`);
       if (status === 'SUBSCRIBED') {
@@ -1019,6 +1052,7 @@ export function subscribeToUserMessages(
       updateListeners: new Set(),
       deleteListeners: new Set(),
       receiptListeners: new Set(),
+      profileListeners: new Set(),
       refCount: 0,
     };
     userSubscriptions.set(userId, sub);
@@ -1033,6 +1067,7 @@ export function subscribeToUserMessages(
   if (handlers.onUpdate) sub.updateListeners.add(handlers.onUpdate);
   if (handlers.onDelete) sub.deleteListeners.add(handlers.onDelete);
   if (handlers.onReceipt) sub.receiptListeners.add(handlers.onReceipt);
+  if (handlers.onProfileUpdate) sub.profileListeners.add(handlers.onProfileUpdate);
   sub.refCount++;
 
   // Reconnection and gap-recovery event listeners (document-level, shared per user).
@@ -1063,6 +1098,7 @@ export function subscribeToUserMessages(
     if (handlers.onUpdate) sub.updateListeners.delete(handlers.onUpdate);
     if (handlers.onDelete) sub.deleteListeners.delete(handlers.onDelete);
     if (handlers.onReceipt) sub.receiptListeners.delete(handlers.onReceipt);
+    if (handlers.onProfileUpdate) sub.profileListeners.delete(handlers.onProfileUpdate);
     sub.refCount--;
 
     if (typeof document !== 'undefined') {
@@ -1520,7 +1556,12 @@ export async function searchUsersByPrefix(
     const { data, error } = await client.rpc('search_users_by_prefix', { p_query: query });
     if (error) return { data: null, error: mapError(error) };
     return {
-      data: (data || []).map((r) => ({ id: r.id, username: r.username, displayName: r.display_name, avatarSeed: null })),
+      data: (data || []).map((r) => ({
+        id: r.id,
+        username: r.username,
+        displayName: r.display_name,
+        avatarSeed: r.avatar_seed ?? null,
+      })),
       error: null,
     };
   } catch (err) {

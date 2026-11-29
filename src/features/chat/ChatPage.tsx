@@ -15,7 +15,6 @@ import {
   OFFLINE_MESSAGE_SYNCED_EVENT,
 } from '@/lib/apiClient';
 import type { MessageCursor, ConversationSummary, Message } from '@/types/api';
-import { Avatar } from './components/Avatar';
 import { GroupHeader } from './components/GroupHeader';
 import { GroupSettingsDrawer } from './components/GroupSettingsDrawer';
 import { IdenticonAvatar } from './components/IdenticonAvatar';
@@ -25,6 +24,10 @@ import { ReportModal } from './components/ReportModal';
 import { BlockModal } from './components/BlockModal';
 import { getHumanErrorMessage } from './components/ErrorMessage';
 import { showIncomingMessageNotification } from '@/lib/notifications';
+import {
+  useSetAvatarSeedOverride,
+  useSetAvatarSeedOverrides,
+} from '@/lib/avatarOverride';
 import {
   ArrowLeft,
   MoreVertical,
@@ -39,6 +42,7 @@ interface OtherUser {
   id: string;
   username: string;
   displayName: string;
+  avatarSeed?: string | null;
 }
 
 interface ChatMessage {
@@ -74,6 +78,8 @@ export default function ChatPage() {
   const [isReportOpen, setIsReportOpen] = useState(false);
   const [isBlockOpen, setIsBlockOpen] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
+  const setAvatarSeedOverride = useSetAvatarSeedOverride();
+  const setAvatarSeedOverrides = useSetAvatarSeedOverrides();
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messageListContainerRef = useRef<HTMLDivElement>(null);
@@ -162,6 +168,9 @@ export default function ChatPage() {
         );
         if (currentConv?.otherUser) {
           setOtherUser(currentConv.otherUser);
+          if (currentConv.otherUser.avatarSeed) {
+            setAvatarSeedOverride(currentConv.otherUser.id, currentConv.otherUser.avatarSeed);
+          }
         }
         if (currentConv?.kind === 'group') {
           setGroupTitle(currentConv.title || 'Group');
@@ -173,14 +182,23 @@ export default function ChatPage() {
     } catch {
       // Handled gracefully
     }
-  }, [conversationId]);
+  }, [conversationId, setAvatarSeedOverride]);
 
   useEffect(() => {
     let active = true;
     if (!conversationId || !groupTitle) return;
-    listGroupMembers(conversationId).then((res) => { if (active) setGroupMembers(res.data || []); });
+    listGroupMembers(conversationId).then((res) => {
+      if (!active) return;
+      const members = res.data || [];
+      setGroupMembers(members);
+      setAvatarSeedOverrides(
+        members
+          .filter((member) => member.avatarSeed)
+          .map((member) => ({ userId: member.userId, avatarSeed: member.avatarSeed ?? null }))
+      );
+    });
     return () => { active = false; };
-  }, [conversationId, groupTitle]);
+  }, [conversationId, groupTitle, setAvatarSeedOverrides]);
 
   // Load initial messages (API returns newest first; reverse for bottom-newest display)
   const fetchInitialMessages = useCallback(async () => {
@@ -378,9 +396,14 @@ export default function ChatPage() {
         // Call markRead when new incoming message arrives while visible
         triggerMarkRead();
       },
-      () => {
-        // onResync fires on (re)connect, tab focus: refetch newest messages
-        fetchInitialMessages();
+      {
+        onResync: () => {
+          // onResync fires on (re)connect, tab focus: refetch newest messages
+          fetchInitialMessages();
+        },
+        onProfileUpdate: (profile) => {
+          setAvatarSeedOverride(profile.userId, profile.avatarSeed);
+        },
       }
     );
 
@@ -389,7 +412,7 @@ export default function ChatPage() {
         unsubscribe();
       }
     };
-  }, [currentUserId, conversationId, triggerMarkRead, fetchInitialMessages]);
+  }, [currentUserId, conversationId, triggerMarkRead, fetchInitialMessages, setAvatarSeedOverride]);
 
   useEffect(() => {
     if (!conversationId) return;
@@ -564,7 +587,12 @@ export default function ChatPage() {
             </div>
           ) : (
             <>
-              <Avatar name={otherDisplayName} size="sm" />
+              <IdenticonAvatar
+                seed={otherUser?.avatarSeed || otherUser?.username || otherDisplayName}
+                label={otherDisplayName}
+                size={32}
+                userId={otherUser?.id}
+              />
               <div className="min-w-0">
                 <h1 className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">{otherDisplayName}</h1>
                 {otherUsername && <p className="text-xs text-slate-500 dark:text-slate-400 truncate">@{otherUsername}</p>}
@@ -728,7 +756,7 @@ export default function ChatPage() {
                   if (!sender) return null;
                   return (
                     <div className="flex items-center gap-1.5 mb-1 px-1 text-[11px] text-slate-500 dark:text-slate-400">
-                      <IdenticonAvatar seed={sender.avatarSeed || sender.userId} label={sender.displayName || sender.username} size={18} />
+                      <IdenticonAvatar seed={sender.avatarSeed || sender.userId} label={sender.displayName || sender.username} size={18} userId={sender.userId} />
                       <span className="font-medium">{sender.displayName || sender.username}</span>
                       <span>@{sender.username}</span>
                     </div>

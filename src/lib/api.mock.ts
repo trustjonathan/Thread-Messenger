@@ -17,6 +17,7 @@ import type {
   ConversationReceipt,
   MessageDeleteInfo,
   MessageSubscriptionHandlers,
+  ProfileUpdate,
 } from './api';
 import type * as RealApi from './api';
 
@@ -56,6 +57,7 @@ const mockMessageListeners = new Set<(message: Message) => void>();
 const mockUpdateListeners = new Set<(message: Message) => void>();
 const mockDeleteListeners = new Set<(message: MessageDeleteInfo) => void>();
 const mockReceiptListeners = new Set<(receipt: ConversationReceipt) => void>();
+const mockProfileListeners = new Set<(profile: ProfileUpdate) => void>();
 
 function emitMockInsert(message: Message): void {
   for (const listener of mockMessageListeners) listener(message);
@@ -73,6 +75,10 @@ function emitMockReceipt(receipt: ConversationReceipt): void {
   for (const listener of mockReceiptListeners) listener(receipt);
 }
 
+function emitMockProfileUpdate(profile: ProfileUpdate): void {
+  for (const listener of mockProfileListeners) listener(profile);
+}
+
 function normalizeMockHandlers(
   onResyncOrHandlers?: (() => void) | MessageSubscriptionHandlers
 ): MessageSubscriptionHandlers {
@@ -82,19 +88,21 @@ function normalizeMockHandlers(
   return onResyncOrHandlers ?? {};
 }
 
+const mockUsers: UserProfilePreview[] = [
+  { id: '11111111-1111-1111-1111-111111111111', username: 'current_user', displayName: 'Current User' },
+  { id: '22222222-2222-2222-2222-222222222222', username: 'alice', displayName: 'Alice Smith', avatarSeed: 'basil' },
+  { id: '33333333-3333-3333-3333-333333333333', username: 'bob', displayName: 'Bob Jones', avatarSeed: 'cedar' },
+  { id: '44444444-4444-4444-4444-444444444444', username: 'charlie', displayName: 'Charlie Brown', avatarSeed: 'dahlia' },
+];
+
 const mockStore: MockStore = {
   currentUserId: '11111111-1111-1111-1111-111111111111',
-  users: [
-    { id: '11111111-1111-1111-1111-111111111111', username: 'current_user', displayName: 'Current User' },
-    { id: '22222222-2222-2222-2222-222222222222', username: 'alice', displayName: 'Alice Smith' },
-    { id: '33333333-3333-3333-3333-333333333333', username: 'bob', displayName: 'Bob Jones' },
-    { id: '44444444-4444-4444-4444-444444444444', username: 'charlie', displayName: 'Charlie Brown' },
-  ],
+  users: mockUsers,
   conversations: [
     {
       id: 'conv-1111-2222',
       createdAt: new Date(Date.now() - 3600000 * 24).toISOString(),
-      otherUser: { id: '22222222-2222-2222-2222-222222222222', username: 'alice', displayName: 'Alice Smith' },
+      otherUser: mockUsers[1],
       lastReadAt: new Date(Date.now() - 1800000).toISOString(),
       otherLastReadAt: new Date(Date.now() - 1800000).toISOString(),
       otherLastDeliveredAt: new Date(Date.now() - 1800000).toISOString(),
@@ -102,7 +110,7 @@ const mockStore: MockStore = {
     {
       id: 'conv-1111-3333',
       createdAt: new Date(Date.now() - 3600000 * 12).toISOString(),
-      otherUser: { id: '33333333-3333-3333-3333-333333333333', username: 'bob', displayName: 'Bob Jones' },
+      otherUser: mockUsers[2],
       lastReadAt: new Date(Date.now() - 3600000 * 2).toISOString(),
       otherLastReadAt: new Date(Date.now() - 3600000 * 2).toISOString(),
       otherLastDeliveredAt: new Date(Date.now() - 3600000 * 2).toISOString(),
@@ -110,7 +118,7 @@ const mockStore: MockStore = {
     {
       id: 'conv-1111-4444',
       createdAt: new Date(Date.now() - 3600000 * 4).toISOString(),
-      otherUser: { id: '44444444-4444-4444-4444-444444444444', username: 'charlie', displayName: 'Charlie Brown' },
+      otherUser: mockUsers[3],
       lastReadAt: new Date(Date.now() - 3600000 * 4).toISOString(),
       otherLastReadAt: new Date(Date.now() - 3600000 * 4).toISOString(),
       otherLastDeliveredAt: new Date(Date.now() - 3600000 * 4).toISOString(),
@@ -524,6 +532,7 @@ export function subscribeToUserMessages(
   if (handlers.onUpdate) mockUpdateListeners.add(handlers.onUpdate);
   if (handlers.onDelete) mockDeleteListeners.add(handlers.onDelete);
   if (handlers.onReceipt) mockReceiptListeners.add(handlers.onReceipt);
+  if (handlers.onProfileUpdate) mockProfileListeners.add(handlers.onProfileUpdate);
 
   // Simulate an incoming peer message every ~20 seconds.
   const intervalId = setInterval(() => {
@@ -551,6 +560,7 @@ export function subscribeToUserMessages(
     if (handlers.onUpdate) mockUpdateListeners.delete(handlers.onUpdate);
     if (handlers.onDelete) mockDeleteListeners.delete(handlers.onDelete);
     if (handlers.onReceipt) mockReceiptListeners.delete(handlers.onReceipt);
+    if (handlers.onProfileUpdate) mockProfileListeners.delete(handlers.onProfileUpdate);
   };
 }
 
@@ -660,6 +670,7 @@ export async function signInWithGoogle(): Promise<ApiResult<void>> {
     username: 'current_user',
     displayName: 'Current User',
     usernameSet: true,
+    avatarSeed: mockUsers[0].avatarSeed ?? null,
   };
   if (typeof window !== 'undefined') {
     try {
@@ -753,8 +764,14 @@ export async function deleteGroup(): Promise<ApiResult<void>> {
 export async function listGroupMembers(): Promise<ApiResult<import('../types/api').GroupMember[]>> {
   return { data: [], error: null };
 }
-export async function searchUsersByPrefix(): Promise<ApiResult<import('../types/api').UserProfilePreview[]>> {
-  return { data: [], error: null };
+export async function searchUsersByPrefix(query: string): Promise<ApiResult<import('../types/api').UserProfilePreview[]>> {
+  await simulateLatency();
+  const clean = query.trim().toLowerCase();
+  if (clean.length < 2) return { data: [], error: null };
+  const results = mockUsers.filter(
+    (user) => user.username.startsWith(clean) && user.id !== mockStore.currentUserId
+  );
+  return { data: results, error: null };
 }
 export async function searchMessages(): Promise<ApiResult<Array<{ conversationId: string; messageId: string; body: string; createdAt: string }>>> {
   return { data: [], error: null };
@@ -762,7 +779,38 @@ export async function searchMessages(): Promise<ApiResult<Array<{ conversationId
 export async function setTyping(): Promise<ApiResult<void>> {
   return { data: undefined, error: null };
 }
-export async function updateAvatarSeed(): Promise<ApiResult<string>> { return { data: '', error: null }; }
+export async function updateAvatarSeed(seed: string): Promise<ApiResult<string>> {
+  await simulateLatency();
+  const clean = seed.trim();
+  if (clean.length > 64) {
+    return { data: null, error: { code: 'VALIDATION_ERROR', message: 'Avatar seed is too long.' } };
+  }
+  const nextSeed = clean || null;
+
+  if (mockCurrentUserState) {
+    mockCurrentUserState.avatarSeed = nextSeed;
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(mockCurrentUserState));
+      } catch {
+        // ignore
+      }
+    }
+    notifyMockAuth();
+  }
+
+  const current = mockStore.users.find((u) => u.id === mockStore.currentUserId);
+  if (current) current.avatarSeed = nextSeed;
+
+  emitMockProfileUpdate({
+    userId: mockStore.currentUserId,
+    avatarSeed: nextSeed,
+    displayName: mockCurrentUserState?.displayName ?? null,
+    username: mockCurrentUserState?.username ?? null,
+  });
+
+  return { data: clean, error: null };
+}
 export async function updateGroupDescription(): Promise<ApiResult<string>> {
   return { data: '', error: null };
 }

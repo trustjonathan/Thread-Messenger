@@ -11,6 +11,10 @@ import type { ConversationSummary } from '@/types/api';
 import { IdenticonAvatar } from './components/IdenticonAvatar';
 import { getHumanErrorMessage } from './components/ErrorMessage';
 import { showIncomingMessageNotification } from '@/lib/notifications';
+import {
+  useSetAvatarSeedOverride,
+  useSetAvatarSeedOverrides,
+} from '@/lib/avatarOverride';
 import { Plus, Copy, Check, RefreshCw, MessageSquare, AlertCircle, MoreVertical, Settings, Shield, FileText } from 'lucide-react';
 
 export default function ChatListPage() {
@@ -20,6 +24,8 @@ export default function ChatListPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [copied, setCopied] = useState(false);
+  const setAvatarSeedOverride = useSetAvatarSeedOverride();
+  const setAvatarSeedOverrides = useSetAvatarSeedOverrides();
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -41,6 +47,14 @@ export default function ChatListPage() {
         setErrorCode(res.error.code);
       } else if (res?.data) {
         setConversations(res.data);
+        setAvatarSeedOverrides(
+          res.data
+            .filter((conv) => conv.kind === 'direct' && conv.otherUser?.id)
+            .map((conv) => ({
+              userId: conv.otherUser!.id,
+              avatarSeed: conv.otherUser!.avatarSeed ?? null,
+            }))
+        );
       }
     } catch {
       setErrorCode('OPERATION_FAILED');
@@ -48,7 +62,7 @@ export default function ChatListPage() {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, []);
+  }, [setAvatarSeedOverrides]);
 
   useEffect(() => {
     const refreshConversations = () => {
@@ -109,9 +123,14 @@ export default function ChatListPage() {
           });
         }
       },
-      () => {
-        // onResync fires on (re)connect, tab focus: refetch inside it
-        fetchConversations(true);
+      {
+        onResync: () => {
+          // onResync fires on (re)connect, tab focus: refetch inside it
+          fetchConversations(true);
+        },
+        onProfileUpdate: (profile) => {
+          setAvatarSeedOverride(profile.userId, profile.avatarSeed);
+        },
       }
     );
 
@@ -120,7 +139,7 @@ export default function ChatListPage() {
         unsubscribe();
       }
     };
-  }, [currentUser?.id, fetchConversations]);
+  }, [currentUser?.id, fetchConversations, setAvatarSeedOverride]);
 
   const handleCopyUsername = async () => {
     if (!currentUser?.username) return;

@@ -17,6 +17,7 @@ import {
   deleteMessage,
   consumeReadOnce,
   listConversations,
+  updateAvatarSeed,
 } from '../../src/lib/api';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '../../src/types/database';
@@ -103,6 +104,43 @@ describe('Real Stack Integration Tests (Real JWTs)', { timeout: 40000 }, () => {
     const resB = await getOrCreateDirectConversation(userAId, clientB);
     expect(resB.error).toBeNull();
     expect(resB.data).toBe(resA.data);
+  });
+
+  it('avatar seeds are visible to conversation peers and stream over realtime', async () => {
+    const convRes = await getOrCreateDirectConversation(userBId, clientA);
+    const conversationId = convRes.data!;
+
+    const saved = await updateAvatarSeed('aurora', clientB);
+    expect(saved.error).toBeNull();
+    expect(saved.data).toBe('aurora');
+
+    const listed = await listConversations(clientA);
+    const conv = listed.data?.find((c) => c.conversationId === conversationId);
+    expect(conv?.otherUser?.id).toBe(userBId);
+    expect(conv?.otherUser?.avatarSeed).toBe('aurora');
+
+    const updates: Array<{ userId: string; avatarSeed: string | null }> = [];
+    const unsubscribe = subscribeToUserMessages(
+      userAId,
+      () => {},
+      { onProfileUpdate: (profile) => updates.push({ userId: profile.userId, avatarSeed: profile.avatarSeed }) },
+      clientA
+    );
+
+    // Give the channel time to reach SUBSCRIBED before the peer updates.
+    await new Promise((resolve) => setTimeout(resolve, 750));
+    await updateAvatarSeed('basil', clientB);
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+
+    expect(updates.some((u) => u.userId === userBId && u.avatarSeed === 'basil')).toBe(true);
+    unsubscribe();
+
+    const cleared = await updateAvatarSeed('', clientB);
+    expect(cleared.error).toBeNull();
+    expect(cleared.data).toBe('');
+    const afterClear = await listConversations(clientA);
+    const clearedConv = afterClear.data?.find((c) => c.conversationId === conversationId);
+    expect(clearedConv?.otherUser?.avatarSeed).toBeNull();
   });
 
   it('sendMessage works and a retry with the same clientId returns the original message', async () => {

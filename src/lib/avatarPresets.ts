@@ -36,3 +36,9 @@ export function getAvatarPreset(id: string | undefined): AvatarPreset {
   if (!id) return AVATAR_PRESETS[0];
   return AVATAR_PRESETS.find((p) => p.id === id) ?? AVATAR_PRESETS[0];
 }
+
+/** Resolve a stored profile seed back to its preset id for UI selection. */
+export function getPresetIdForSeed(seed: string | null | undefined): string {
+  if (!seed) return AVATAR_PRESETS[0].id;
+  return AVATAR_PRESETS.find((p) => p.seed === seed)?.id ?? AVATAR_PRESETS[0].id;
+}
