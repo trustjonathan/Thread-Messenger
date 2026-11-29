@@ -7,6 +7,7 @@ import PrivacyPage from '@/features/legal/PrivacyPage';
 import HelpPage from '@/features/public/HelpPage';
 import ContactPage from '@/features/public/ContactPage';
 import WhatsNewPage from '@/features/public/WhatsNewPage';
+import CreditsPage from '@/features/public/CreditsPage';
 
 function render(page: React.ReactElement) {
   return renderToStaticMarkup(
@@ -25,7 +26,7 @@ describe('Public website', () => {
 
   it('describes Thread Chat as a beta without linking the debug APK', () => {
     const html = render(<LandingPage />);
-    expect(html).toContain('Meet Thread Chat');
+    expect(html).toContain('Thread Chat beta');
     expect(html).toContain('Beta Android build');
     expect(html).not.toContain('app-universal-debug.apk');
     expect(html).toContain('href="/t-chat"');
@@ -37,6 +38,7 @@ describe('Public website', () => {
     ['/help', <HelpPage />],
     ['/contact', <ContactPage />],
     ['/whats-new', <WhatsNewPage />],
+    ['/credits', <CreditsPage />],
   ])('renders %s without login and with exactly one h1', (_path, page) => {
     const html = render(page);
     expect((html.match(/<h1\b/g) ?? []).length).toBe(1);
@@ -49,7 +51,36 @@ describe('Public website', () => {
     expect(html).toContain('href="/help"');
     expect(html).toContain('href="/contact"');
     expect(html).toContain('href="/whats-new"');
-    expect(html).toContain("Messages aren&#x27;t end-to-end encrypted.");
+    expect(html).toContain('href="/credits"');
+    expect(html).toContain('Messages are not end-to-end encrypted.');
+  });
+
+  it('shows product screenshots and contextual people photography', () => {
+    const html = render(<LandingPage />);
+    expect(html).toContain('/screenshots/thread-workspace.webp');
+    expect(html).toContain('/screenshots/thread-username-lookup-960.webp');
+    expect(html).toContain('/screenshots/thread-groups.webp');
+    expect(html).toContain('/screenshots/thread-ai-pane.webp');
+    expect(html).toContain('/screenshots/thread-inline-actions.webp');
+    expect(html).toContain('/screenshots/thread-delivery-states.webp');
+    expect(html).toContain('/screenshots/thread-safety-controls.webp');
+    expect(html).toContain('/screenshots/thread-mobile-chat.webp');
+    expect(html).toContain('/screenshots/thread-chat-beta.webp');
+    expect(html).toContain('/images/people/people-find-friend.webp');
+    expect(html).toContain('/images/people/people-group-table.webp');
+    expect(html).toContain('/images/people/people-ai-desk.webp');
+    expect(html).toContain('/images/people/people-mobile-out.webp');
+    expect(html).toContain('Two friends talking over tea at a table');
+    expect(html).toContain('loading="lazy"');
+    expect(html).toContain('decoding="async"');
+  });
+
+  it('lists the people photograph licences on the credits page', () => {
+    const html = render(<CreditsPage />);
+    expect(html).toContain('Photo credits');
+    expect(html).toContain('CC0 1.0');
+    expect(html).toContain('CC BY 2.0');
+    expect(html).toContain('not Thread users, testimonials or endorsements');
   });
 
   it('renders Terms and Privacy without bracket placeholders', () => {

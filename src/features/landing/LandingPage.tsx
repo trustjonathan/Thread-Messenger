@@ -5,12 +5,165 @@ import {
   Download,
   MessageCircle,
   Search,
+  ShieldAlert,
   ShieldCheck,
+  Sparkles,
   UsersRound,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import PublicLayout from '../public/PublicLayout';
 import Seo from '../public/Seo';
+
+interface ImageAsset {
+  src: string;
+  srcSet?: string;
+  sizes?: string;
+  width: number;
+  height: number;
+  alt: string;
+}
+
+interface ProductShotProps extends ImageAsset {
+  caption: string;
+  priority?: boolean;
+  className?: string;
+  captionClassName?: string;
+}
+
+function ProductShot({
+  src,
+  srcSet,
+  sizes,
+  width,
+  height,
+  alt,
+  caption,
+  priority = false,
+  className = '',
+  captionClassName = 'text-slate-600 dark:text-slate-300',
+}: ProductShotProps) {
+  return (
+    <figure className={className}>
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg shadow-slate-300/40 dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/30">
+        <img
+          src={src}
+          srcSet={srcSet}
+          sizes={sizes}
+          width={width}
+          height={height}
+          alt={alt}
+          loading={priority ? 'eager' : 'lazy'}
+          decoding="async"
+          fetchPriority={priority ? 'high' : undefined}
+          className="h-auto w-full"
+        />
+      </div>
+      <figcaption className={`mt-3 text-sm leading-6 ${captionClassName}`}>
+        {caption}
+      </figcaption>
+    </figure>
+  );
+}
+
+function PeoplePhoto({
+  src,
+  alt,
+  className = '',
+}: {
+  src: string;
+  alt: string;
+  className?: string;
+}) {
+  return (
+    <img
+      src={src}
+      width="960"
+      height="640"
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      className={className}
+    />
+  );
+}
+
+const shots = {
+  workspace: {
+    src: '/screenshots/thread-workspace.webp',
+    srcSet: '/screenshots/thread-workspace-960.webp 960w, /screenshots/thread-workspace.webp 1440w',
+    sizes: '(max-width: 1024px) 100vw, 44vw',
+    width: 1440,
+    height: 900,
+    alt: 'Thread desktop workspace with a conversation open beside the chat list',
+  },
+  username: {
+    src: '/screenshots/thread-username-lookup.webp',
+    srcSet: '/screenshots/thread-username-lookup-960.webp 960w, /screenshots/thread-username-lookup.webp 1440w',
+    sizes: '(max-width: 1024px) 100vw, 50vw',
+    width: 1440,
+    height: 900,
+    alt: 'Thread username search showing a matching Thread profile',
+  },
+  groups: {
+    src: '/screenshots/thread-groups.webp',
+    srcSet: '/screenshots/thread-groups-960.webp 960w, /screenshots/thread-groups.webp 1200w',
+    sizes: '(max-width: 1024px) 100vw, 50vw',
+    width: 1200,
+    height: 800,
+    alt: 'A group conversation in Thread with several named members',
+  },
+  actions: {
+    src: '/screenshots/thread-inline-actions.webp',
+    srcSet: '/screenshots/thread-inline-actions-960.webp 960w, /screenshots/thread-inline-actions.webp 1440w',
+    sizes: '(max-width: 1024px) 100vw, 50vw',
+    width: 1440,
+    height: 900,
+    alt: 'Inline actions open on a sent message in Thread',
+  },
+  delivery: {
+    src: '/screenshots/thread-delivery-states.webp',
+    srcSet: '/screenshots/thread-delivery-states-960.webp 960w, /screenshots/thread-delivery-states.webp 1200w',
+    sizes: '(max-width: 1024px) 100vw, 50vw',
+    width: 1200,
+    height: 800,
+    alt: 'Thread messages showing sending, sent, delivered and read states',
+  },
+  ai: {
+    src: '/screenshots/thread-ai-pane.webp',
+    srcSet: '/screenshots/thread-ai-pane-960.webp 960w, /screenshots/thread-ai-pane.webp 1200w',
+    sizes: '(max-width: 1024px) 100vw, 50vw',
+    width: 1200,
+    height: 800,
+    alt: 'Thread AI pane with a formatted answer and follow-up prompt',
+  },
+  safety: {
+    src: '/screenshots/thread-safety-controls.webp',
+    srcSet: '/screenshots/thread-safety-controls-960.webp 960w, /screenshots/thread-safety-controls.webp 1440w',
+    sizes: '(max-width: 1024px) 100vw, 50vw',
+    width: 1440,
+    height: 900,
+    alt: 'Thread block user confirmation dialog',
+  },
+  mobile: {
+    src: '/screenshots/thread-mobile-chat.webp',
+    width: 390,
+    height: 844,
+    alt: 'Thread conversation open on a mobile phone',
+  },
+  chatBeta: {
+    src: '/screenshots/thread-chat-beta.webp',
+    width: 390,
+    height: 844,
+    alt: 'Thread Chat beta interface on an Android phone',
+  },
+} satisfies Record<string, ImageAsset>;
+
+const people = {
+  findFriend: '/images/people/people-find-friend.webp',
+  groupTable: '/images/people/people-group-table.webp',
+  aiDesk: '/images/people/people-ai-desk.webp',
+  mobileOut: '/images/people/people-mobile-out.webp',
+} as const;
 
 const steps = [
   {
@@ -46,17 +199,7 @@ const features = [
   {
     icon: Bot,
     title: 'Thread AI',
-    text: 'Ask Thread AI for help inside the app. There is currently no in-app quota or cooldown.',
-  },
-  {
-    icon: ShieldCheck,
-    title: 'Safety controls',
-    text: 'Block users and report messages or users.',
-  },
-  {
-    icon: Download,
-    title: 'Install on your device',
-    text: 'Install Thread as a PWA in supported desktop and mobile browsers.',
+    text: 'Ask Thread AI inside the app. There is currently no in-app AI quota or cooldown.',
   },
   {
     icon: Check,
@@ -64,14 +207,9 @@ const features = [
     text: 'Edit a sent message within 15 minutes, delete it for everyone, and use read-once in 1:1 chats.',
   },
   {
-    icon: MessageCircle,
-    title: 'Delivery states',
-    text: 'See sending, sent, delivered and read states on your messages.',
-  },
-  {
     icon: Download,
-    title: 'Offline queue',
-    text: 'Recent chats are cached and outgoing messages can queue until you reconnect.',
+    title: 'Install on your device',
+    text: 'Install Thread as a PWA in supported desktop and mobile browsers.',
   },
 ];
 
@@ -90,7 +228,7 @@ const faqs = [
   },
   {
     question: 'Does Thread AI have a quota?',
-    answer: 'Thread AI currently has no in-app quota or cooldown. Features may change as Thread is a free beta.',
+    answer: 'There is currently no in-app AI quota or cooldown. Features may change as Thread is a free beta.',
   },
   {
     question: 'Can I install Thread?',
@@ -111,112 +249,210 @@ export default function LandingPage() {
         path="/"
       />
       <main id="main-content" className="overflow-hidden">
-        <section data-reveal className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-[1fr_420px] lg:px-8">
-          <div className="max-w-xl">
-            <p className="mb-4 inline-flex min-h-8 items-center rounded-full border border-indigo-200 bg-indigo-50 px-3 text-sm font-semibold text-indigo-700 dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-300">
-              Simple text conversations
-            </p>
-            <h1 className="text-4xl font-bold leading-tight tracking-tight text-slate-950 dark:text-white sm:text-5xl lg:text-6xl">
-              Text messaging, made clear.
-            </h1>
-            <p className="mt-5 max-w-lg text-lg leading-8 text-slate-600 dark:text-slate-300">
-              Find people by username, start a conversation, and keep group chats and Thread AI in one place.
-            </p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Link
-                to="/signin"
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 font-semibold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 dark:focus:ring-offset-slate-950"
-              >
-                Sign in with Google
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
-              <a
-                href="#how-it-works"
-                className="inline-flex min-h-12 items-center justify-center rounded-xl border border-slate-300 px-6 py-3 font-semibold text-slate-800 transition hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-900"
-              >
-                See how it works
-              </a>
+        <section data-reveal className="relative px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
+          <div
+            className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-80 bg-gradient-to-b from-indigo-50 via-indigo-50/40 to-transparent dark:from-indigo-950/40 dark:via-indigo-950/10"
+            aria-hidden="true"
+          />
+          <div className="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,520px)]">
+            <div className="max-w-xl">
+              <p className="mb-4 inline-flex min-h-8 items-center rounded-full border border-indigo-200 bg-indigo-50 px-3 text-sm font-semibold text-indigo-700 dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-300">
+                Simple text conversations
+              </p>
+              <h1 className="text-4xl font-bold leading-tight tracking-tight text-slate-950 dark:text-white sm:text-5xl lg:text-6xl">
+                Text messaging, made clear.
+              </h1>
+              <p className="mt-5 max-w-lg text-lg leading-8 text-slate-600 dark:text-slate-300">
+                Find people by username, start a conversation, and keep group chats and Thread AI in one place.
+              </p>
+              <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+                <Link
+                  to="/signin"
+                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 font-semibold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 dark:focus:ring-offset-slate-950"
+                >
+                  Sign in with Google
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+                <a
+                  href="#how-it-works"
+                  className="inline-flex min-h-12 items-center justify-center rounded-xl border border-slate-300 px-6 py-3 font-semibold text-slate-800 transition hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-900"
+                >
+                  See how it works
+                </a>
+              </div>
+              <p className="mt-6 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+                <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>
+                  <strong>Messages are not end-to-end encrypted.</strong>{' '}
+                  <Link className="font-semibold underline" to="/privacy">
+                    Read the privacy details.
+                  </Link>
+                </span>
+              </p>
             </div>
-          </div>
-
-          <figure className="mx-auto w-full max-w-[480px]">
-            <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl shadow-slate-300/60 dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/40">
-              <img
-                src="/thread-connect-chat-belong.jpeg"
-                alt="Thread promotional artwork: connect, chat, belong, with a mobile messaging screen."
-                width="1280"
-                height="720"
-                className="h-auto w-full"
-              />
-            </div>
-            <figcaption className="mt-3 text-center text-xs leading-5 text-slate-600 dark:text-slate-400">
-              Messages are not end-to-end encrypted.{' '}
-              <Link className="font-semibold underline" to="/privacy">Read our privacy details.</Link>
-            </figcaption>
-          </figure>
-        </section>
-
-        <section data-reveal className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8">
-          <div className="max-w-2xl">
-            <h2 className="text-3xl font-bold tracking-tight text-slate-950 dark:text-white">A look inside Thread</h2>
-            <p className="mt-3 text-slate-600 dark:text-slate-300">
-              The same chat list and conversation workspace you use in the app.
-            </p>
-          </div>
-          <div className="mt-8 grid gap-6 md:grid-cols-[minmax(0,1fr)_240px]">
-            <figure className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-300/40 dark:border-slate-800 dark:bg-slate-900 dark:shadow-black/30">
-              <img
-                src="/screenshots/thread-chat-list-light.png"
-                alt="Screenshot of the current Thread desktop chat list and conversation workspace"
-                width="1440"
-                height="900"
-                loading="lazy"
-                className="h-auto w-full"
-              />
-              <figcaption className="border-t border-slate-200 px-4 py-3 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-300">
-                Thread chat list and messaging workspace
-              </figcaption>
-            </figure>
-            <figure className="mx-auto w-full max-w-[240px] overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-300/40 dark:border-slate-800 dark:bg-slate-900 dark:shadow-black/30">
-              <img
-                src="/screenshots/thread-chat-mobile-light.png"
-                alt="Screenshot of Thread on a mobile phone"
-                width="390"
-                height="844"
-                loading="lazy"
-                className="h-auto w-full"
-              />
-              <figcaption className="border-t border-slate-200 px-4 py-3 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-300">
-                Thread on mobile
-              </figcaption>
-            </figure>
+            <ProductShot {...shots.workspace} caption="The Thread desktop workspace with a conversation open." priority className="mx-auto w-full max-w-[520px]" />
           </div>
         </section>
 
-        <section data-reveal className="border-y border-indigo-100 bg-indigo-50 px-4 py-12 dark:border-indigo-950 dark:bg-indigo-950/30 sm:px-6 lg:px-8">
-          <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
+        <section data-reveal id="find-people" className="border-y border-slate-200 bg-white px-4 py-16 dark:border-slate-800 dark:bg-slate-950 sm:px-6 lg:px-8">
+          <div className="mx-auto grid max-w-6xl items-center gap-10 lg:grid-cols-2">
+            <div className="order-2 lg:order-1">
+              <p className="text-sm font-semibold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">Start with a name</p>
+              <h2 className="mt-3 text-3xl font-bold tracking-tight text-slate-950 dark:text-white">Find people by username.</h2>
+              <p className="mt-4 leading-7 text-slate-600 dark:text-slate-300">
+                Search an exact Thread username or share your own invite link. Once you connect, the conversation starts in a focused chat window.
+              </p>
+              <ul className="mt-6 space-y-3 text-sm leading-6 text-slate-700 dark:text-slate-200">
+                <li className="flex items-start gap-3"><Check className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />Exact username search</li>
+                <li className="flex items-start gap-3"><Check className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />Personal invite links</li>
+              </ul>
+              <PeoplePhoto
+                src={people.findFriend}
+                alt="Two friends talking over tea at a table"
+                className="mt-8 h-56 w-full max-w-md rounded-2xl object-cover shadow-lg shadow-slate-300/40 dark:shadow-black/30 sm:h-64"
+              />
+            </div>
+            <ProductShot
+              {...shots.username}
+              caption="Exact username lookup in Thread."
+              className="order-1 w-full lg:order-2"
+            />
+          </div>
+        </section>
+
+        <section data-reveal id="groups" className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8">
+          <div className="grid items-center gap-10 lg:grid-cols-2">
+            <ProductShot
+              {...shots.groups}
+              caption="A group conversation with named members and their messages."
+              className="w-full"
+            />
+            <div>
+              <p className="text-sm font-semibold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">Groups</p>
+              <h2 className="mt-3 text-3xl font-bold tracking-tight text-slate-950 dark:text-white">Keep everyone in one thread.</h2>
+              <p className="mt-4 leading-7 text-slate-600 dark:text-slate-300">
+                Create a group conversation with up to 20 members. Creator and admin controls keep the space organised as the conversation grows.
+              </p>
+              <PeoplePhoto
+                src={people.groupTable}
+                alt="Friends talking together around a table"
+                className="mt-8 h-56 w-full max-w-md rounded-2xl object-cover shadow-lg shadow-slate-300/40 dark:shadow-black/30 sm:h-64"
+              />
+            </div>
+          </div>
+        </section>
+
+        <section data-reveal id="message-controls" className="border-y border-slate-200 bg-slate-100 px-4 py-16 dark:border-slate-800 dark:bg-slate-900/70 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-6xl">
             <div className="max-w-2xl">
-              <p className="text-sm font-semibold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">
-                For Android
-              </p>
-              <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-950 dark:text-white">
-                Meet Thread Chat
-              </h2>
-              <p className="mt-2 leading-7 text-slate-600 dark:text-slate-300">
-                An Android companion for nearby conversations when internet access is limited. Thread Chat is in beta — learn about its current build before installing.
+              <p className="text-sm font-semibold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">Message controls</p>
+              <h2 className="mt-3 text-3xl font-bold tracking-tight text-slate-950 dark:text-white">Clear from send to read.</h2>
+              <p className="mt-4 leading-7 text-slate-700 dark:text-slate-300">
+                Act on a message where it sits, and see where it is in its journey.
               </p>
             </div>
-            <div className="flex flex-col gap-3 sm:items-start">
+            <div className="mt-8 grid gap-8 lg:grid-cols-2">
+              <ProductShot
+                {...shots.actions}
+                caption="Inline actions on a sent message."
+                className="w-full"
+              />
+              <ProductShot
+                {...shots.delivery}
+                caption="Sending, sent, delivered and read states."
+                className="w-full"
+              />
+            </div>
+            <ul className="mt-8 grid gap-3 text-sm leading-6 text-slate-700 dark:text-slate-200 sm:grid-cols-3">
+              <li className="flex items-start gap-3"><Check className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />Edit within 15 minutes</li>
+              <li className="flex items-start gap-3"><Check className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />Delete for everyone</li>
+              <li className="flex items-start gap-3"><Check className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />Read-once in 1:1 chats</li>
+            </ul>
+          </div>
+        </section>
+
+        <section data-reveal id="thread-ai" className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8">
+          <div className="grid items-center gap-10 lg:grid-cols-2">
+            <div className="order-2 lg:order-1">
+              <p className="text-sm font-semibold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">Thread AI</p>
+              <h2 className="mt-3 text-3xl font-bold tracking-tight text-slate-950 dark:text-white">A quick answer, without leaving the app.</h2>
+              <p className="mt-4 leading-7 text-slate-600 dark:text-slate-300">
+                Open Thread AI in its own area to ask a question, refine a reply, or work through a problem. Replies stream in, and you can stop, retry or copy them.
+              </p>
+              <p className="mt-4 flex items-start gap-3 rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-sm leading-6 text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-indigo-200">
+                <Sparkles className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>There is currently no in-app AI quota or cooldown.</span>
+              </p>
+              <PeoplePhoto
+                src={people.aiDesk}
+                alt="A person working on a laptop at a kitchen table"
+                className="mt-8 h-56 w-full max-w-md rounded-2xl object-cover shadow-lg shadow-slate-300/40 dark:shadow-black/30 sm:h-64"
+              />
+            </div>
+            <ProductShot
+              {...shots.ai}
+              caption="Thread AI with a formatted answer and a prompt ready to send."
+              className="order-1 w-full lg:order-2"
+            />
+          </div>
+        </section>
+
+        <section data-reveal id="safety" className="border-y border-slate-200 bg-white px-4 py-16 dark:border-slate-800 dark:bg-slate-950 sm:px-6 lg:px-8">
+          <div className="mx-auto grid max-w-6xl items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            <ProductShot
+              {...shots.safety}
+              caption="Confirmation before blocking a user in Thread."
+              className="w-full"
+            />
+            <div>
+              <p className="text-sm font-semibold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">Safety controls</p>
+              <h2 className="mt-3 text-3xl font-bold tracking-tight text-slate-950 dark:text-white">Tools for unwanted interactions.</h2>
+              <p className="mt-4 leading-7 text-slate-600 dark:text-slate-300">
+                Block a user or report a message or user from inside a conversation. The confirmation step makes the action explicit.
+              </p>
+              <ul className="mt-6 space-y-3 text-sm leading-6 text-slate-700 dark:text-slate-200">
+                <li className="flex items-start gap-3"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />Block users</li>
+                <li className="flex items-start gap-3"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />Report messages or users</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section data-reveal id="mobile" className="bg-slate-950 px-4 py-16 sm:px-6 lg:px-8">
+          <div className="mx-auto grid max-w-6xl items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
+            <div className="grid gap-5 sm:grid-cols-2">
+              <ProductShot
+                {...shots.mobile}
+                caption="A Thread conversation on mobile."
+                className="mx-auto w-full max-w-[280px]"
+                captionClassName="text-slate-300"
+              />
+              <ProductShot
+                {...shots.chatBeta}
+                caption="Thread Chat beta on Android."
+                className="mx-auto w-full max-w-[280px]"
+                captionClassName="text-slate-300"
+              />
+            </div>
+            <div>
+              <p className="text-sm font-semibold uppercase tracking-[0.18em] text-indigo-300">On the move</p>
+              <h2 className="mt-3 text-3xl font-bold tracking-tight text-white">Conversations in your pocket.</h2>
+              <p className="mt-4 leading-7 text-slate-300">
+                Use Thread in a mobile browser, or install it as a web app in supported browsers. Thread Chat is a separate Android beta for nearby conversations when internet access is limited.
+              </p>
               <Link
                 to="/t-chat"
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 dark:focus:ring-offset-slate-950"
+                className="mt-6 inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-300 focus:ring-offset-2 focus:ring-offset-slate-950"
               >
                 <Download className="h-5 w-5" aria-hidden="true" />
-                Explore Thread Chat
+                Explore Thread Chat beta
               </Link>
-              <p className="text-xs leading-5 text-slate-600 dark:text-slate-300">
-                Beta Android build. Not required to use Thread on the web.
-              </p>
+              <p className="mt-3 text-xs leading-5 text-slate-400">Beta Android build. Not required to use Thread on the web.</p>
+              <PeoplePhoto
+                src={people.mobileOut}
+                alt="People using phones while out together"
+                className="mt-7 h-56 w-full max-w-md rounded-2xl object-cover shadow-lg shadow-black/30"
+              />
             </div>
           </div>
         </section>
@@ -239,7 +475,15 @@ export default function LandingPage() {
         </section>
 
         <section data-reveal className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8">
-          <h2 className="text-3xl font-bold tracking-tight text-slate-950 dark:text-white">Features</h2>
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div className="max-w-2xl">
+              <p className="text-sm font-semibold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">Everything in one place</p>
+              <h2 className="mt-3 text-3xl font-bold tracking-tight text-slate-950 dark:text-white">Features</h2>
+            </div>
+            <Link className="inline-flex min-h-11 items-center text-sm font-semibold text-indigo-700 underline dark:text-indigo-300" to="/whats-new">
+              See what&apos;s new
+            </Link>
+          </div>
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {features.map((feature) => (
               <article key={feature.title} className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
@@ -251,43 +495,7 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section data-reveal className="bg-slate-100 px-4 py-16 dark:bg-slate-900/70 sm:px-6 lg:px-8">
-          <div className="mx-auto grid max-w-6xl gap-8 lg:grid-cols-2">
-            <article className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-950">
-              <ShieldCheck className="h-7 w-7 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
-              <h2 className="mt-4 text-2xl font-bold text-slate-950 dark:text-white">Safety controls</h2>
-              <p className="mt-3 text-slate-600 dark:text-slate-300">Use blocking and reporting tools to manage unwanted interactions.</p>
-              <ul className="mt-5 space-y-3 text-sm text-slate-700 dark:text-slate-200">
-                <li className="flex items-start gap-3"><Check className="mt-0.5 h-4 w-4 text-indigo-600" aria-hidden="true" />Block users</li>
-                <li className="flex items-start gap-3"><Check className="mt-0.5 h-4 w-4 text-indigo-600" aria-hidden="true" />Report messages or users</li>
-              </ul>
-            </article>
-            <article className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-950">
-              <Bot className="h-7 w-7 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
-              <h2 className="mt-4 text-2xl font-bold text-slate-950 dark:text-white">Thread AI</h2>
-              <p className="mt-3 text-slate-600 dark:text-slate-300">Open the Thread AI chat area to ask questions and continue a conversation.</p>
-              <Link to="/signin" className="mt-5 inline-flex min-h-11 items-center rounded-xl border border-indigo-200 px-4 font-semibold text-indigo-700 hover:bg-indigo-50 dark:border-indigo-900 dark:text-indigo-300 dark:hover:bg-indigo-950/40">
-                Open Thread
-              </Link>
-            </article>
-          </div>
-        </section>
-
-        <section data-reveal className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8">
-          <h2 className="text-3xl font-bold tracking-tight text-slate-950 dark:text-white">Install Thread as an app</h2>
-          <div className="mt-8 grid gap-4 md:grid-cols-2">
-            <article className="rounded-2xl border border-slate-200 p-5 dark:border-slate-800">
-              <h3 className="font-semibold text-slate-950 dark:text-white">Android — Chrome</h3>
-              <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">Open Thread in Chrome, choose Install app from the browser menu or the install prompt, and confirm.</p>
-            </article>
-            <article className="rounded-2xl border border-slate-200 p-5 dark:border-slate-800">
-              <h3 className="font-semibold text-slate-950 dark:text-white">iPhone or iPad — Safari</h3>
-              <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">Tap Share, choose Add to Home Screen, then confirm the name and install.</p>
-            </article>
-          </div>
-        </section>
-
-        <section data-reveal className="mx-auto max-w-3xl px-4 py-16 sm:px-6">
+        <section data-reveal id="faq" className="mx-auto max-w-3xl px-4 py-16 sm:px-6">
           <h2 className="text-3xl font-bold tracking-tight text-slate-950 dark:text-white">Frequently asked questions</h2>
           <div className="mt-8 divide-y divide-slate-200 border-y border-slate-200 dark:divide-slate-800 dark:border-slate-800">
             {faqs.map((faq) => (
@@ -320,10 +528,11 @@ export default function LandingPage() {
             </div>
             <img
               src="/thread-wordmark-glow.jpeg"
-              alt="Thread wordmark wrapped in a purple thread spool."
+              alt="Thread wordmark wrapped in a purple thread spool"
               width="1280"
               height="720"
               loading="lazy"
+              decoding="async"
               className="mx-auto h-auto w-full max-w-[320px] rounded-2xl"
             />
           </div>

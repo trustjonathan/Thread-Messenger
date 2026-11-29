@@ -49,6 +49,9 @@ test.describe('Thread Messenger E2E User Journeys (Mock Mode)', () => {
     // Honest disclosure
     await expect(SELECTORS.landing.unencryptedDisclosure(page)).toBeVisible();
 
+    // The notification prompt belongs to the signed-in app, not the public site.
+    await expect(page.getByText('Get notified about new messages')).toHaveCount(0);
+
     // CTA button navigates to /signin
     const cta = SELECTORS.landing.getStartedButton(page);
     await expect(cta).toBeVisible();

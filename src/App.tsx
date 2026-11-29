@@ -26,6 +26,7 @@ const TermsPage = lazy(() => import('./features/legal/TermsPage'));
 const HelpPage = lazy(() => import('./features/public/HelpPage'));
 const ContactPage = lazy(() => import('./features/public/ContactPage'));
 const WhatsNewPage = lazy(() => import('./features/public/WhatsNewPage'));
+const CreditsPage = lazy(() => import('./features/public/CreditsPage'));
 const InvitePage = lazy(() => import('./features/invite/InviteLandingPage'));
 
 // Context
@@ -229,7 +230,7 @@ export function App() {
       <BrowserRouter>
         <OfflineBanner />
         <UpdateBanner />
-        <NotificationPrompt />
+        {user?.usernameSet && <NotificationPrompt />}
         <Suspense
           fallback={
             <div className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950">
@@ -250,6 +251,7 @@ export function App() {
         <Route path="/help" element={<HelpPage />} />
         <Route path="/contact" element={<ContactPage />} />
         <Route path="/whats-new" element={<WhatsNewPage />} />
+        <Route path="/credits" element={<CreditsPage />} />
 
         {/* Sign In */}
         <Route

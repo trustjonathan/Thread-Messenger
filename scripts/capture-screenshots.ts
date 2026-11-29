@@ -37,7 +37,7 @@ async function run() {
       <h1 class="text-sm font-semibold text-thread-text truncate">Thread AI</h1>
     </div>
     <div class="flex items-center gap-3 shrink-0">
-      <span class="text-xs text-thread-muted">4/5 left</span>
+      <span class="text-xs text-thread-muted">No in-app quota</span>
       <button class="p-2 rounded-xl text-thread-muted hover:text-thread-text hover:bg-thread-soft flex items-center justify-center min-h-[44px] min-w-[44px]">
         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
       </button>

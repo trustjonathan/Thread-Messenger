@@ -118,7 +118,10 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
             <Link className="min-h-11 py-3 hover:text-indigo-600 dark:hover:text-indigo-400" to="/contact">Contact</Link>
           </nav>
           <p className="mt-6 max-w-2xl text-sm leading-6 text-slate-600 dark:text-slate-300">
-            Messages aren&apos;t end-to-end encrypted. Read how we handle your data in our <Link className="font-semibold underline" to="/privacy">Privacy Policy</Link>.
+            Messages are not end-to-end encrypted. Read how we handle your data in our <Link className="font-semibold underline" to="/privacy">Privacy Policy</Link>.
+          </p>
+          <p className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-300">
+            People photography is credited on our <Link className="font-semibold underline" to="/credits">Photo credits</Link> page.
           </p>
           <p className="mt-5 text-sm text-slate-500 dark:text-slate-400">
             © {new Date().getFullYear()} {SITE_OPERATOR}. <a className="underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
