@@ -50,4 +50,20 @@ describe('Catalog verification (local DB mirrors hosted)', () => {
     expect(error).toBeNull();
     expect(data).toEqual([]);
   });
+
+  it.each([
+    ['mark_delivered', { p_conversation_id: '00000000-0000-0000-0000-000000000000' }],
+    ['edit_message', {
+      p_message_id: '00000000-0000-0000-0000-000000000000',
+      p_body: 'anon edit',
+    }],
+    ['delete_message', { p_message_id: '00000000-0000-0000-0000-000000000000' }],
+    ['consume_read_once', { p_conversation_id: '00000000-0000-0000-0000-000000000000' }],
+  ])('anon cannot execute %s', async (name, params) => {
+    anon = createTestClient();
+    const { error } = await (anon as unknown as {
+      rpc: (fn: string, args: Record<string, unknown>) => Promise<{ error: unknown }>;
+    }).rpc(name, params);
+    expect(error).not.toBeNull();
+  });
 });

@@ -13,6 +13,12 @@ import type {
   ResolvedInvite,
 } from '../types/api';
 import { mapError, newClientId } from './api';
+import type {
+  ConversationReceipt,
+  MessageDeleteInfo,
+  MessageSubscriptionHandlers,
+  ProfileUpdate,
+} from './api';
 import type * as RealApi from './api';
 
 // Re-export mapError and newClientId so the mock module matches the real API surface
@@ -38,38 +44,84 @@ interface MockStore {
     createdAt: string;
     otherUser: UserProfilePreview;
     lastReadAt: string;
+    otherLastReadAt: string;
+    otherLastDeliveredAt: string;
   }[];
   messages: Message[];
   blocks: Set<string>;
   inviteCodes: Map<string, string>;
 }
 
+// Lifecycle listeners registered through subscribeToUserMessages.
+const mockMessageListeners = new Set<(message: Message) => void>();
+const mockUpdateListeners = new Set<(message: Message) => void>();
+const mockDeleteListeners = new Set<(message: MessageDeleteInfo) => void>();
+const mockReceiptListeners = new Set<(receipt: ConversationReceipt) => void>();
+const mockProfileListeners = new Set<(profile: ProfileUpdate) => void>();
+
+function emitMockInsert(message: Message): void {
+  for (const listener of mockMessageListeners) listener(message);
+}
+
+function emitMockUpdate(message: Message): void {
+  for (const listener of mockUpdateListeners) listener(message);
+}
+
+function emitMockDelete(info: MessageDeleteInfo): void {
+  for (const listener of mockDeleteListeners) listener(info);
+}
+
+function emitMockReceipt(receipt: ConversationReceipt): void {
+  for (const listener of mockReceiptListeners) listener(receipt);
+}
+
+function emitMockProfileUpdate(profile: ProfileUpdate): void {
+  for (const listener of mockProfileListeners) listener(profile);
+}
+
+function normalizeMockHandlers(
+  onResyncOrHandlers?: (() => void) | MessageSubscriptionHandlers
+): MessageSubscriptionHandlers {
+  if (typeof onResyncOrHandlers === 'function') {
+    return { onResync: onResyncOrHandlers };
+  }
+  return onResyncOrHandlers ?? {};
+}
+
+const mockUsers: UserProfilePreview[] = [
+  { id: '11111111-1111-1111-1111-111111111111', username: 'current_user', displayName: 'Current User' },
+  { id: '22222222-2222-2222-2222-222222222222', username: 'alice', displayName: 'Alice Smith', avatarSeed: 'basil' },
+  { id: '33333333-3333-3333-3333-333333333333', username: 'bob', displayName: 'Bob Jones', avatarSeed: 'cedar' },
+  { id: '44444444-4444-4444-4444-444444444444', username: 'charlie', displayName: 'Charlie Brown', avatarSeed: 'dahlia' },
+];
+
 const mockStore: MockStore = {
   currentUserId: '11111111-1111-1111-1111-111111111111',
-  users: [
-    { id: '11111111-1111-1111-1111-111111111111', username: 'current_user', displayName: 'Current User' },
-    { id: '22222222-2222-2222-2222-222222222222', username: 'alice', displayName: 'Alice Smith' },
-    { id: '33333333-3333-3333-3333-333333333333', username: 'bob', displayName: 'Bob Jones' },
-    { id: '44444444-4444-4444-4444-444444444444', username: 'charlie', displayName: 'Charlie Brown' },
-  ],
+  users: mockUsers,
   conversations: [
     {
       id: 'conv-1111-2222',
       createdAt: new Date(Date.now() - 3600000 * 24).toISOString(),
-      otherUser: { id: '22222222-2222-2222-2222-222222222222', username: 'alice', displayName: 'Alice Smith' },
-      lastReadAt: new Date(Date.now() - 3600000).toISOString(),
+      otherUser: mockUsers[1],
+      lastReadAt: new Date(Date.now() - 1800000).toISOString(),
+      otherLastReadAt: new Date(Date.now() - 1800000).toISOString(),
+      otherLastDeliveredAt: new Date(Date.now() - 1800000).toISOString(),
     },
     {
       id: 'conv-1111-3333',
       createdAt: new Date(Date.now() - 3600000 * 12).toISOString(),
-      otherUser: { id: '33333333-3333-3333-3333-333333333333', username: 'bob', displayName: 'Bob Jones' },
+      otherUser: mockUsers[2],
       lastReadAt: new Date(Date.now() - 3600000 * 2).toISOString(),
+      otherLastReadAt: new Date(Date.now() - 3600000 * 2).toISOString(),
+      otherLastDeliveredAt: new Date(Date.now() - 3600000 * 2).toISOString(),
     },
     {
       id: 'conv-1111-4444',
       createdAt: new Date(Date.now() - 3600000 * 4).toISOString(),
-      otherUser: { id: '44444444-4444-4444-4444-444444444444', username: 'charlie', displayName: 'Charlie Brown' },
+      otherUser: mockUsers[3],
       lastReadAt: new Date(Date.now() - 3600000 * 4).toISOString(),
+      otherLastReadAt: new Date(Date.now() - 3600000 * 4).toISOString(),
+      otherLastDeliveredAt: new Date(Date.now() - 3600000 * 4).toISOString(),
     },
   ],
   messages: [
@@ -88,6 +140,16 @@ const mockStore: MockStore = {
       clientId: 'cid-seed-2',
       body: 'Small, typed, and rock solid!',
       createdAt: new Date(Date.now() - 3600000).toISOString(),
+    },
+    {
+      id: 'msg-seed-read-once',
+      conversationId: 'conv-1111-2222',
+      senderId: '22222222-2222-2222-2222-222222222222',
+      clientId: 'cid-seed-read-once',
+      body: 'Read-once seed from Alice',
+      createdAt: new Date(Date.now() - 2700000).toISOString(),
+      editedAt: null,
+      isReadOnce: true,
     },
     {
       id: 'msg-seed-3',
@@ -168,11 +230,14 @@ export async function getOrCreateDirectConversation(
   }
 
   const newId = `conv-${mockStore.currentUserId.slice(0, 4)}-${otherUserId.slice(0, 4)}`;
+  const now = new Date().toISOString();
   mockStore.conversations.unshift({
     id: newId,
-    createdAt: new Date().toISOString(),
+    createdAt: now,
     otherUser,
-    lastReadAt: new Date().toISOString(),
+    lastReadAt: now,
+    otherLastReadAt: now,
+    otherLastDeliveredAt: now,
   });
 
   return { data: newId, error: null };
@@ -209,6 +274,8 @@ export async function listConversations(): Promise<ApiResult<ConversationSummary
           }
         : null,
       unreadCount,
+      lastDeliveredAt: c.otherLastDeliveredAt,
+      lastReadAt: c.otherLastReadAt,
     };
   });
 
@@ -253,6 +320,7 @@ export async function sendMessage(params: {
   conversationId: string;
   body: string;
   clientId: string;
+  isReadOnce?: boolean;
 }): Promise<ApiResult<Message>> {
   await simulateLatency();
 
@@ -285,9 +353,38 @@ export async function sendMessage(params: {
     clientId: params.clientId,
     body: params.body.trim(),
     createdAt: new Date().toISOString(),
+    editedAt: null,
+    isReadOnce: params.isReadOnce ?? false,
   };
 
   mockStore.messages.push(newMsg);
+  emitMockInsert(newMsg);
+
+  // Mock has no second signed-in user, so simulate the peer's delivery and read
+  // receipts. This gives the composer/tick UI realistic transitions in mock mode.
+  const conversation = mockStore.conversations.find((c) => c.id === params.conversationId);
+  if (conversation) {
+    const deliveredAt = new Date().toISOString();
+    setTimeout(() => {
+      conversation.otherLastDeliveredAt = deliveredAt;
+      emitMockReceipt({
+        conversationId: conversation.id,
+        userId: conversation.otherUser.id,
+        lastDeliveredAt: deliveredAt,
+        lastReadAt: conversation.otherLastReadAt,
+      });
+    }, 1200);
+    setTimeout(() => {
+      conversation.otherLastReadAt = deliveredAt;
+      emitMockReceipt({
+        conversationId: conversation.id,
+        userId: conversation.otherUser.id,
+        lastDeliveredAt: conversation.otherLastDeliveredAt,
+        lastReadAt: deliveredAt,
+      });
+    }, 2600);
+  }
+
   return { data: newMsg, error: null };
 }
 
@@ -296,8 +393,100 @@ export async function markRead(conversationId: string): Promise<ApiResult<void>>
   const conv = mockStore.conversations.find((c) => c.id === conversationId);
   if (conv) {
     conv.lastReadAt = new Date().toISOString();
+    emitMockReceipt({
+      conversationId,
+      userId: mockStore.currentUserId,
+      lastReadAt: conv.lastReadAt,
+      lastDeliveredAt: conv.otherLastDeliveredAt,
+    });
   }
   return { data: undefined, error: null };
+}
+
+export async function markDelivered(conversationId: string): Promise<ApiResult<void>> {
+  await simulateLatency();
+  const conv = mockStore.conversations.find((c) => c.id === conversationId);
+  if (conv) {
+    emitMockReceipt({
+      conversationId,
+      userId: mockStore.currentUserId,
+      lastReadAt: conv.lastReadAt,
+      lastDeliveredAt: conv.otherLastDeliveredAt,
+    });
+  }
+  return { data: undefined, error: null };
+}
+
+export async function editMessage(params: {
+  messageId: string;
+  body: string;
+}): Promise<ApiResult<Message>> {
+  await simulateLatency();
+  const message = mockStore.messages.find((m) => m.id === params.messageId);
+  if (!message) {
+    return { data: null, error: { code: 'NOT_FOUND', message: 'Message not found.' } };
+  }
+  if (message.senderId !== mockStore.currentUserId) {
+    return { data: null, error: { code: 'NOT_ALLOWED', message: 'You can only edit your own messages.' } };
+  }
+  if (Date.now() - Date.parse(message.createdAt) > 15 * 60 * 1000) {
+    return { data: null, error: { code: 'VALIDATION_ERROR', message: 'Messages can only be edited for 15 minutes.' } };
+  }
+  const trimmed = params.body.trim();
+  if (!trimmed || trimmed.length > 2000) {
+    return { data: null, error: { code: 'VALIDATION_ERROR', message: 'Invalid message body.' } };
+  }
+
+  message.body = trimmed;
+  message.editedAt = new Date().toISOString();
+  emitMockUpdate({ ...message });
+  return { data: { ...message }, error: null };
+}
+
+export async function deleteMessage(messageId: string): Promise<ApiResult<void>> {
+  await simulateLatency();
+  const index = mockStore.messages.findIndex((m) => m.id === messageId);
+  if (index === -1) {
+    return { data: null, error: { code: 'NOT_FOUND', message: 'Message not found.' } };
+  }
+  const message = mockStore.messages[index];
+  if (message.senderId !== mockStore.currentUserId) {
+    return { data: null, error: { code: 'NOT_ALLOWED', message: 'You can only delete your own messages.' } };
+  }
+
+  mockStore.messages.splice(index, 1);
+  emitMockDelete({
+    id: message.id,
+    clientId: message.clientId,
+    conversationId: message.conversationId,
+  });
+  return { data: undefined, error: null };
+}
+
+export async function consumeReadOnce(conversationId: string): Promise<ApiResult<string[]>> {
+  await simulateLatency();
+  const conv = mockStore.conversations.find((c) => c.id === conversationId);
+  if (!conv) return { data: [], error: null };
+
+  const consumedIds: string[] = [];
+  mockStore.messages = mockStore.messages.filter((message) => {
+    const shouldConsume =
+      message.conversationId === conversationId &&
+      message.senderId !== mockStore.currentUserId &&
+      !!message.isReadOnce &&
+      Date.parse(message.createdAt) <= Date.parse(conv.lastReadAt);
+    if (!shouldConsume) return true;
+
+    consumedIds.push(message.id);
+    emitMockDelete({
+      id: message.id,
+      clientId: message.clientId,
+      conversationId: message.conversationId,
+    });
+    return false;
+  });
+
+  return { data: consumedIds, error: null };
 }
 
 export async function blockUser(userId: string): Promise<ApiResult<void>> {
@@ -329,14 +518,23 @@ export async function updateLastSeen(): Promise<ApiResult<void>> {
 export function subscribeToUserMessages(
   _userId: string,
   onMessage: (message: Message) => void,
-  onResync?: () => void
+  onResyncOrHandlers?: (() => void) | MessageSubscriptionHandlers,
+  _client?: unknown
 ): () => void {
-  // Fire initial onResync asynchronously on subscription
-  setTimeout(() => {
-    onResync?.();
+  const handlers = normalizeMockHandlers(onResyncOrHandlers);
+
+  // Fire initial onResync asynchronously on subscription.
+  const resyncTimer = setTimeout(() => {
+    handlers.onResync?.();
   }, 50);
 
-  // Simulate an incoming peer message every ~20 seconds
+  mockMessageListeners.add(onMessage);
+  if (handlers.onUpdate) mockUpdateListeners.add(handlers.onUpdate);
+  if (handlers.onDelete) mockDeleteListeners.add(handlers.onDelete);
+  if (handlers.onReceipt) mockReceiptListeners.add(handlers.onReceipt);
+  if (handlers.onProfileUpdate) mockProfileListeners.add(handlers.onProfileUpdate);
+
+  // Simulate an incoming peer message every ~20 seconds.
   const intervalId = setInterval(() => {
     const activeConv = mockStore.conversations[0];
     if (activeConv) {
@@ -347,14 +545,22 @@ export function subscribeToUserMessages(
         clientId: newClientId(),
         body: `[Simulated Realtime] Message at ${new Date().toLocaleTimeString()}`,
         createdAt: new Date().toISOString(),
+        editedAt: null,
+        isReadOnce: false,
       };
       mockStore.messages.push(simulatedIncoming);
-      onMessage(simulatedIncoming);
+      emitMockInsert(simulatedIncoming);
     }
   }, 20000);
 
   return () => {
+    clearTimeout(resyncTimer);
     clearInterval(intervalId);
+    mockMessageListeners.delete(onMessage);
+    if (handlers.onUpdate) mockUpdateListeners.delete(handlers.onUpdate);
+    if (handlers.onDelete) mockDeleteListeners.delete(handlers.onDelete);
+    if (handlers.onReceipt) mockReceiptListeners.delete(handlers.onReceipt);
+    if (handlers.onProfileUpdate) mockProfileListeners.delete(handlers.onProfileUpdate);
   };
 }
 
@@ -464,6 +670,7 @@ export async function signInWithGoogle(): Promise<ApiResult<void>> {
     username: 'current_user',
     displayName: 'Current User',
     usernameSet: true,
+    avatarSeed: mockUsers[0].avatarSeed ?? null,
   };
   if (typeof window !== 'undefined') {
     try {
@@ -557,8 +764,14 @@ export async function deleteGroup(): Promise<ApiResult<void>> {
 export async function listGroupMembers(): Promise<ApiResult<import('../types/api').GroupMember[]>> {
   return { data: [], error: null };
 }
-export async function searchUsersByPrefix(): Promise<ApiResult<import('../types/api').UserProfilePreview[]>> {
-  return { data: [], error: null };
+export async function searchUsersByPrefix(query: string): Promise<ApiResult<import('../types/api').UserProfilePreview[]>> {
+  await simulateLatency();
+  const clean = query.trim().toLowerCase();
+  if (clean.length < 2) return { data: [], error: null };
+  const results = mockUsers.filter(
+    (user) => user.username.startsWith(clean) && user.id !== mockStore.currentUserId
+  );
+  return { data: results, error: null };
 }
 export async function searchMessages(): Promise<ApiResult<Array<{ conversationId: string; messageId: string; body: string; createdAt: string }>>> {
   return { data: [], error: null };
@@ -566,7 +779,38 @@ export async function searchMessages(): Promise<ApiResult<Array<{ conversationId
 export async function setTyping(): Promise<ApiResult<void>> {
   return { data: undefined, error: null };
 }
-export async function updateAvatarSeed(): Promise<ApiResult<string>> { return { data: '', error: null }; }
+export async function updateAvatarSeed(seed: string): Promise<ApiResult<string>> {
+  await simulateLatency();
+  const clean = seed.trim();
+  if (clean.length > 64) {
+    return { data: null, error: { code: 'VALIDATION_ERROR', message: 'Avatar seed is too long.' } };
+  }
+  const nextSeed = clean || null;
+
+  if (mockCurrentUserState) {
+    mockCurrentUserState.avatarSeed = nextSeed;
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(mockCurrentUserState));
+      } catch {
+        // ignore
+      }
+    }
+    notifyMockAuth();
+  }
+
+  const current = mockStore.users.find((u) => u.id === mockStore.currentUserId);
+  if (current) current.avatarSeed = nextSeed;
+
+  emitMockProfileUpdate({
+    userId: mockStore.currentUserId,
+    avatarSeed: nextSeed,
+    displayName: mockCurrentUserState?.displayName ?? null,
+    username: mockCurrentUserState?.username ?? null,
+  });
+
+  return { data: clean, error: null };
+}
 export async function updateGroupDescription(): Promise<ApiResult<string>> {
   return { data: '', error: null };
 }
@@ -619,6 +863,10 @@ const _mockSurface = {
   loadMessages,
   sendMessage,
   markRead,
+  markDelivered,
+  editMessage,
+  deleteMessage,
+  consumeReadOnce,
   blockUser,
   unblockUser,
   reportContent,

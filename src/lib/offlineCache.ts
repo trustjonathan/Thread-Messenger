@@ -136,6 +136,35 @@ function updateConversationPreview(
   };
 }
 
+function setConversationPreview(
+  stores: StoreMap,
+  userId: string,
+  conversationId: string,
+  message: Message | null
+): void {
+  const request = stores.conversations.getAll();
+  request.onsuccess = () => {
+    const records = (request.result as StoredValue<ConversationSummary>[])
+      .filter((item) => item.key === conversationKey(userId, conversationId));
+    for (const record of records) {
+      stores.conversations.put({
+        ...record,
+        value: {
+          ...record.value,
+          lastMessage: message
+            ? {
+                id: message.id,
+                body: message.body.slice(0, 100),
+                senderId: message.senderId,
+                createdAt: message.createdAt,
+              }
+            : null,
+        },
+      });
+    }
+  };
+}
+
 export async function cacheProfile(profile: CurrentUser): Promise<void> {
   await transact(['profiles'], 'readwrite', (stores) => {
     stores.profiles.put({ key: profile.id, userId: profile.id, value: profile });
@@ -222,6 +251,65 @@ export async function cacheMessages(userId: string, messages: Message[]): Promis
         .slice(MAX_CACHED_MESSAGES_PER_CONVERSATION);
       for (const record of removable) {
         stores.messages.delete(record.key);
+      }
+    };
+  });
+}
+
+/** Applies an edited/deleted-safe message update to the local cache. */
+export async function patchCachedMessage(userId: string, message: Message): Promise<void> {
+  await transact(['messages', 'conversations'], 'readwrite', (stores) => {
+    const request = stores.messages.getAll();
+    request.onsuccess = () => {
+      const records = request.result as StoredValue<Message>[];
+      for (const record of records) {
+        if (record.userId !== userId || record.key !== messageKey(userId, message)) continue;
+        stores.messages.put({
+          ...record,
+          value: { ...record.value, ...message },
+        });
+      }
+      updateConversationPreview(stores, userId, message);
+    };
+  });
+}
+
+/** Removes messages from the local cache after delete / read-once consumption. */
+export async function deleteCachedMessages(
+  userId: string,
+  criteria: { id?: string; clientId?: string; conversationId?: string }
+): Promise<void> {
+  await transact(['messages', 'conversations'], 'readwrite', (stores) => {
+    const request = stores.messages.getAll();
+    request.onsuccess = () => {
+      const records = request.result as StoredValue<Message>[];
+      const affectedConversations = new Set<string>();
+      const remaining = new Map<string, StoredValue<Message>>();
+
+      for (const record of records) {
+        const message = record.value;
+        const matches =
+          record.userId === userId &&
+          ((criteria.id && message.id === criteria.id) ||
+            (criteria.clientId && message.clientId === criteria.clientId)) &&
+          (!criteria.conversationId || message.conversationId === criteria.conversationId);
+
+        if (matches) {
+          affectedConversations.add(message.conversationId);
+          stores.messages.delete(record.key);
+          continue;
+        }
+        remaining.set(record.key, record);
+      }
+
+      for (const conversationId of affectedConversations) {
+        const latest = [...remaining.values()]
+          .filter(
+            (record) => record.userId === userId && record.value.conversationId === conversationId
+          )
+          .map((record) => record.value)
+          .sort(compareNewestFirst)[0] ?? null;
+        setConversationPreview(stores, userId, conversationId, latest);
       }
     };
   });

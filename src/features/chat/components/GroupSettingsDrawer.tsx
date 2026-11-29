@@ -110,6 +110,12 @@ export function GroupSettingsDrawer({ conversationId, title, description, create
               <div className="border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800">
                 {results.map((u) => (
                   <button key={u.id} type="button" onClick={async () => { await add([u.username]); setQuery(''); setResults([]); }} className="w-full flex items-center gap-2 p-2 text-left min-h-[44px]">
+                    <IdenticonAvatar
+                      seed={u.avatarSeed || u.username}
+                      label={u.displayName || u.username}
+                      size={28}
+                      userId={u.id}
+                    />
                     <Plus className="w-4 h-4" />
                     <span className="text-sm">@{u.username}</span>
                   </button>

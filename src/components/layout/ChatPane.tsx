@@ -6,6 +6,10 @@ import {
   sendMessage,
   newClientId,
   markRead,
+  markDelivered,
+  editMessage,
+  deleteMessage,
+  consumeReadOnce,
   setTyping,
   subscribeToUserMessages,
   getCurrentUser,
@@ -19,16 +23,20 @@ import type {
   GroupMember,
   MessageCursor,
 } from '@/types/api';
-import { Avatar } from '@/features/chat/components/Avatar';
 import { IdenticonAvatar } from '@/features/chat/components/IdenticonAvatar';
 import { GroupHeader } from '@/features/chat/components/GroupHeader';
 import { GroupSettingsDrawer } from '@/features/chat/components/GroupSettingsDrawer';
-import { MessageStatus } from '@/components/chat/MessageStatus';
+import { MessageActions } from '@/components/chat/MessageActions';
+import { MessageStatus, type MessageStatusState } from '@/components/chat/MessageStatus';
 import { DateSeparator } from '@/features/chat/components/DateSeparator';
 import { ReportModal } from '@/features/chat/components/ReportModal';
 import { BlockModal } from '@/features/chat/components/BlockModal';
 import { getHumanErrorMessage } from '@/features/chat/components/ErrorMessage';
 import { showIncomingMessageNotification } from '@/lib/notifications';
+import {
+  useSetAvatarSeedOverride,
+  useSetAvatarSeedOverrides,
+} from '@/lib/avatarOverride';
 import {
   ArrowLeft,
   MoreVertical,
@@ -37,6 +45,7 @@ import {
   ShieldAlert,
   UserX,
   Info,
+  EyeOff,
 } from 'lucide-react';
 import { useIsDesktop } from '@/hooks/useMediaQuery';
 
@@ -44,6 +53,7 @@ interface OtherUser {
   id: string;
   username: string;
   displayName: string;
+  avatarSeed?: string | null;
 }
 
 interface ChatMessage {
@@ -53,17 +63,36 @@ interface ChatMessage {
   senderId: string;
   body: string;
   createdAt: string;
+  editedAt?: string | null;
+  isReadOnce?: boolean;
   status: 'sending' | 'sent' | 'failed';
   errorCode?: string;
 }
 
 interface Props {
   chatId: string;
+  conversation?: ConversationSummary | null;
   onBack: () => void;
   onMessageSent: (conversationId: string, lastMessage: { body: string; createdAt: string }) => void;
 }
 
-export function ChatPane({ chatId, onBack, onMessageSent }: Props) {
+const EDIT_WINDOW_MS = 15 * 60 * 1000;
+
+function toChatMessage(message: Message): ChatMessage {
+  return {
+    id: message.id,
+    clientId: message.clientId || message.id,
+    conversationId: message.conversationId,
+    senderId: message.senderId,
+    body: message.body,
+    createdAt: message.createdAt,
+    editedAt: message.editedAt ?? null,
+    isReadOnce: message.isReadOnce ?? false,
+    status: 'sent',
+  };
+}
+
+export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props) {
   const navigate = useNavigate();
   const location = useLocation();
   const isDesktop = useIsDesktop();
@@ -86,6 +115,12 @@ export function ChatPane({ chatId, onBack, onMessageSent }: Props) {
   const [isReportOpen, setIsReportOpen] = useState(false);
   const [isBlockOpen, setIsBlockOpen] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
+  const [isReadOnce, setIsReadOnce] = useState(false);
+  const [lastDeliveredAt, setLastDeliveredAt] = useState<string | null>(null);
+  const [lastReadAt, setLastReadAt] = useState<string | null>(null);
+  const [openMessageActionsId, setOpenMessageActionsId] = useState<string | null>(null);
+  const setAvatarSeedOverride = useSetAvatarSeedOverride();
+  const setAvatarSeedOverrides = useSetAvatarSeedOverrides();
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messageListContainerRef = useRef<HTMLDivElement>(null);
@@ -105,6 +140,27 @@ export function ChatPane({ chatId, onBack, onMessageSent }: Props) {
     otherUserRef.current = otherUser;
     groupTitleRef.current = groupTitle;
   }, [groupMembers, otherUser, groupTitle]);
+
+  useEffect(() => {
+    setIsReadOnce(false);
+    setLastDeliveredAt(conversation?.lastDeliveredAt ?? null);
+    setLastReadAt(conversation?.lastReadAt ?? null);
+    setOpenMessageActionsId(null);
+  }, [chatId, conversation?.lastDeliveredAt, conversation?.lastReadAt]);
+
+  const closeMessageActions = useCallback(() => setOpenMessageActionsId(null), []);
+
+  // Only one message shows its inline action row at a time. A click anywhere
+  // outside that message closes it; the row itself stays in normal flow.
+  useEffect(() => {
+    if (!openMessageActionsId) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest('[data-message-actions-root]')) closeMessageActions();
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => document.removeEventListener('mousedown', handlePointerDown);
+  }, [openMessageActionsId, closeMessageActions]);
 
   useEffect(() => {
     const el = composerRef.current;
@@ -167,6 +223,7 @@ export function ChatPane({ chatId, onBack, onMessageSent }: Props) {
     if (!chatId) return;
     if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
       markRead(chatId).catch(() => {});
+      markDelivered(chatId).catch(() => {});
     }
   }, [chatId]);
 
@@ -174,13 +231,41 @@ export function ChatPane({ chatId, onBack, onMessageSent }: Props) {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         triggerMarkRead();
+      } else if (chatId) {
+        consumeReadOnce(chatId).catch(() => {});
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [triggerMarkRead]);
+  }, [chatId, triggerMarkRead]);
+
+  // Leaving the chat (switching conversations, closing the tab/app) burns any
+  // read-once messages the receiver has already read, for both participants.
+  // StrictMode's immediate mount/unmount/mount cycle is not a real visit, so
+  // ignore that synthetic cleanup instead of burning messages on first paint.
+  const chatEnteredRef = useRef(false);
+  useEffect(() => {
+    if (!chatId) return;
+    chatEnteredRef.current = false;
+    const enterTimer = window.setTimeout(() => {
+      chatEnteredRef.current = true;
+    }, 100);
+    const handlePageHide = () => {
+      if (chatEnteredRef.current) consumeReadOnce(chatId).catch(() => {});
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', handlePageHide);
+    }
+    return () => {
+      window.clearTimeout(enterTimer);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('pagehide', handlePageHide);
+      }
+      if (chatEnteredRef.current) consumeReadOnce(chatId).catch(() => {});
+    };
+  }, [chatId]);
 
   const loadConversationMeta = useCallback(async () => {
     if (!chatId) return;
@@ -192,29 +277,43 @@ export function ChatPane({ chatId, onBack, onMessageSent }: Props) {
         );
         if (currentConv?.otherUser) {
           setOtherUser(currentConv.otherUser);
+          if (currentConv.otherUser.avatarSeed) {
+            setAvatarSeedOverride(currentConv.otherUser.id, currentConv.otherUser.avatarSeed);
+          }
         }
         if (currentConv?.kind === 'group') {
           setGroupTitle(currentConv.title || 'Group');
           setMemberCount(currentConv.memberCount || 0);
           setGroupCreatedBy(currentConv.createdBy || null);
           setGroupDescription(currentConv.description || null);
+        } else {
+          setGroupTitle(null);
         }
+        setLastDeliveredAt(currentConv?.lastDeliveredAt ?? null);
+        setLastReadAt(currentConv?.lastReadAt ?? null);
       }
     } catch {
       // Handled gracefully
     }
-  }, [chatId]);
+  }, [chatId, setAvatarSeedOverride]);
 
   useEffect(() => {
     let active = true;
     if (!chatId || !groupTitle) return;
     listGroupMembers(chatId).then((res) => {
-      if (active) setGroupMembers(res.data || []);
+      if (!active) return;
+      const members = res.data || [];
+      setGroupMembers(members);
+      setAvatarSeedOverrides(
+        members
+          .filter((member) => member.avatarSeed)
+          .map((member) => ({ userId: member.userId, avatarSeed: member.avatarSeed ?? null }))
+      );
     });
     return () => {
       active = false;
     };
-  }, [chatId, groupTitle]);
+  }, [chatId, groupTitle, setAvatarSeedOverrides]);
 
   const fetchInitialMessages = useCallback(async () => {
     if (!chatId) return;
@@ -227,18 +326,7 @@ export function ChatPane({ chatId, onBack, onMessageSent }: Props) {
         setPageError(res.error.code);
       } else if (res?.data) {
         const rawList = res.data.messages || [];
-        const formatted: ChatMessage[] = rawList
-          .slice()
-          .reverse()
-          .map((m: Message) => ({
-            id: m.id,
-            clientId: m.clientId || m.id,
-            conversationId: m.conversationId,
-            senderId: m.senderId,
-            body: m.body,
-            createdAt: m.createdAt,
-            status: 'sent',
-          }));
+        const formatted: ChatMessage[] = rawList.slice().reverse().map(toChatMessage);
         setMessages(formatted);
         setNextCursor(res.data.nextCursor || null);
         setHasMore(!!res.data.hasMore);
@@ -292,18 +380,7 @@ export function ChatPane({ chatId, onBack, onMessageSent }: Props) {
       const res = await loadMessages({ conversationId: chatId, cursor: nextCursor, limit: 30 });
       if (res?.data) {
         const rawList = res.data.messages || [];
-        const olderFormatted: ChatMessage[] = rawList
-          .slice()
-          .reverse()
-          .map((m: Message) => ({
-            id: m.id,
-            clientId: m.clientId || m.id,
-            conversationId: m.conversationId,
-            senderId: m.senderId,
-            body: m.body,
-            createdAt: m.createdAt,
-            status: 'sent',
-          }));
+        const olderFormatted: ChatMessage[] = rawList.slice().reverse().map(toChatMessage);
 
         setMessages((prev) => {
           const existingIds = new Set(prev.map((m) => m.id || m.clientId));
@@ -334,9 +411,9 @@ export function ChatPane({ chatId, onBack, onMessageSent }: Props) {
     const unsubscribe = subscribeToUserMessages(
       currentUserId,
       (incomingMsg: Message) => {
+        const isOwnMessage = incomingMsg.senderId === currentUserId;
         if (
-          currentUserId &&
-          incomingMsg.senderId !== currentUserId &&
+          !isOwnMessage &&
           (document.visibilityState !== 'visible' ||
             incomingMsg.conversationId !== chatId)
         ) {
@@ -383,27 +460,56 @@ export function ChatPane({ chatId, onBack, onMessageSent }: Props) {
               clientId: incomingMsg.clientId || updated[index].clientId,
               body: incomingMsg.body,
               createdAt: incomingMsg.createdAt,
+              editedAt: incomingMsg.editedAt ?? null,
+              isReadOnce: incomingMsg.isReadOnce ?? false,
               status: 'sent',
             };
             return updated;
           }
 
-          const newMsg: ChatMessage = {
-            id: incomingMsg.id,
-            clientId: incomingMsg.clientId || incomingMsg.id,
-            conversationId: incomingMsg.conversationId,
-            senderId: incomingMsg.senderId,
-            body: incomingMsg.body,
-            createdAt: incomingMsg.createdAt,
-            status: 'sent',
-          };
-          return [...prev, newMsg];
+          return [...prev, toChatMessage(incomingMsg)];
         });
 
-        triggerMarkRead();
+        // An echo of our own send must not mark it as read; only peer messages do.
+        if (!isOwnMessage) triggerMarkRead();
       },
-      () => {
-        fetchInitialMessages();
+      {
+        onResync: () => {
+          fetchInitialMessages();
+        },
+        onUpdate: (updatedMsg: Message) => {
+          if (updatedMsg.conversationId !== chatId) return;
+          setMessages((prev) =>
+            prev.map((msg) =>
+              (updatedMsg.id && msg.id === updatedMsg.id) ||
+              (updatedMsg.clientId && msg.clientId === updatedMsg.clientId)
+                ? {
+                    ...msg,
+                    ...toChatMessage(updatedMsg),
+                    status: msg.status,
+                  }
+                : msg
+            )
+          );
+        },
+        onDelete: (deleted: { id: string; clientId?: string; conversationId?: string }) => {
+          if (deleted.conversationId && deleted.conversationId !== chatId) return;
+          setMessages((prev) =>
+            prev.filter(
+              (msg) =>
+                !(deleted.id && msg.id === deleted.id) &&
+                !(deleted.clientId && msg.clientId === deleted.clientId)
+            )
+          );
+        },
+        onReceipt: (receipt) => {
+          if (receipt.conversationId !== chatId || receipt.userId === currentUserId) return;
+          setLastDeliveredAt(receipt.lastDeliveredAt);
+          if (receipt.lastReadAt) setLastReadAt(receipt.lastReadAt);
+        },
+        onProfileUpdate: (profile) => {
+          setAvatarSeedOverride(profile.userId, profile.avatarSeed);
+        },
       }
     );
 
@@ -412,17 +518,19 @@ export function ChatPane({ chatId, onBack, onMessageSent }: Props) {
         unsubscribe();
       }
     };
-  }, [currentUserId, chatId, triggerMarkRead, fetchInitialMessages]);
+  }, [currentUserId, chatId, triggerMarkRead, fetchInitialMessages, setAvatarSeedOverride]);
 
   const handleSend = async (messageToSend?: ChatMessage) => {
     if (!chatId) return;
 
     let targetClientId: string;
     let targetBody: string;
+    let sendAsReadOnce = false;
 
     if (messageToSend) {
       targetClientId = messageToSend.clientId;
       targetBody = messageToSend.body;
+      sendAsReadOnce = messageToSend.isReadOnce ?? false;
 
       setMessages((prev) =>
         prev.map((m) =>
@@ -437,6 +545,8 @@ export function ChatPane({ chatId, onBack, onMessageSent }: Props) {
 
       targetClientId = newClientId();
       targetBody = trimmed;
+      sendAsReadOnce = isReadOnce && !groupTitle && conversation?.kind !== 'group';
+      setIsReadOnce(false);
       setInputBody('');
       if (textareaRef.current) {
         textareaRef.current.style.height = 'auto';
@@ -452,6 +562,8 @@ export function ChatPane({ chatId, onBack, onMessageSent }: Props) {
         senderId: currentUserId || 'me',
         body: targetBody,
         createdAt: new Date().toISOString(),
+        editedAt: null,
+        isReadOnce: sendAsReadOnce,
         status: 'sending',
       };
 
@@ -463,6 +575,7 @@ export function ChatPane({ chatId, onBack, onMessageSent }: Props) {
         conversationId: chatId,
         body: targetBody,
         clientId: targetClientId,
+        isReadOnce: sendAsReadOnce,
       });
 
       if (res?.error) {
@@ -482,6 +595,8 @@ export function ChatPane({ chatId, onBack, onMessageSent }: Props) {
                   id: res.data.id,
                   status: 'sent',
                   createdAt: res.data.createdAt,
+                  editedAt: res.data.editedAt ?? null,
+                  isReadOnce: res.data.isReadOnce ?? sendAsReadOnce,
                   errorCode: undefined,
                 }
               : m
@@ -501,6 +616,39 @@ export function ChatPane({ chatId, onBack, onMessageSent }: Props) {
         )
       );
     }
+  };
+
+  const handleEditMessage = async (message: ChatMessage, body: string) => {
+    if (!message.id) {
+      throw { code: 'OPERATION_FAILED' };
+    }
+    const res = await editMessage({ messageId: message.id, body });
+    if (res.error) {
+      throw { code: res.error.code };
+    }
+    setMessages((prev) =>
+      prev.map((msg) =>
+        msg.clientId === message.clientId
+          ? {
+              ...msg,
+              body: res.data.body,
+              editedAt: res.data.editedAt ?? null,
+              isReadOnce: res.data.isReadOnce ?? msg.isReadOnce,
+            }
+          : msg
+      )
+    );
+  };
+
+  const handleDeleteMessage = async (message: ChatMessage) => {
+    if (!message.id) {
+      throw { code: 'OPERATION_FAILED' };
+    }
+    const res = await deleteMessage(message.id);
+    if (res.error) {
+      throw { code: res.error.code };
+    }
+    setMessages((prev) => prev.filter((msg) => msg.clientId !== message.clientId));
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -538,6 +686,20 @@ export function ChatPane({ chatId, onBack, onMessageSent }: Props) {
   const otherUsername = otherUser?.username;
   const charCount = inputBody.length;
   const isSendDisabled = inputBody.trim().length === 0 || charCount > 2000;
+
+  const getMessageStatus = (message: ChatMessage): MessageStatusState => {
+    if (message.status === 'sending') return 'sending';
+    if (message.status === 'failed') return 'failed';
+    const createdAt = Date.parse(message.createdAt);
+    if (lastReadAt && Date.parse(lastReadAt) >= createdAt) return 'read';
+    if (lastDeliveredAt && Date.parse(lastDeliveredAt) >= createdAt) return 'delivered';
+    return 'sent';
+  };
+
+  const canEditMessage = (message: ChatMessage) =>
+    !!message.id &&
+    message.status === 'sent' &&
+    Date.now() - Date.parse(message.createdAt) <= EDIT_WINDOW_MS;
 
   const formatTime = (isoString: string) => {
     try {
@@ -577,7 +739,12 @@ export function ChatPane({ chatId, onBack, onMessageSent }: Props) {
             </div>
           ) : (
             <>
-              <Avatar name={otherDisplayName} size="sm" />
+              <IdenticonAvatar
+                seed={otherUser?.avatarSeed || otherUser?.username || otherDisplayName}
+                label={otherDisplayName}
+                size={32}
+                userId={otherUser?.id}
+              />
               <div className="min-w-0">
                 <h1 className="truncate text-sm font-semibold text-thread-text">
                   {otherDisplayName}
@@ -745,12 +912,20 @@ export function ChatPane({ chatId, onBack, onMessageSent }: Props) {
           const showDateSeparator =
             !prevMsg ||
             new Date(msg.createdAt).toDateString() !== new Date(prevMsg.createdAt).toDateString();
+          const messageKey = msg.id || msg.clientId;
+          const canOpenActions = isOwn && !!msg.id;
+          const isActionsOpen = canOpenActions && openMessageActionsId === messageKey;
+          const toggleMessageActions = () =>
+            setOpenMessageActionsId((current) => (current === messageKey ? null : messageKey));
 
           return (
-            <div key={msg.id || msg.clientId} className="thread-animate-in">
+            <div key={messageKey} className="thread-animate-in">
               {showDateSeparator && <DateSeparator date={msg.createdAt} />}
 
-              <div className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'}`}>
+              <div
+                data-message-actions-root=""
+                className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'}`}
+              >
                 {groupTitle && (() => {
                   const sender = groupMembers.find((m) => m.userId === msg.senderId);
                   if (!sender) return null;
@@ -760,6 +935,7 @@ export function ChatPane({ chatId, onBack, onMessageSent }: Props) {
                         seed={sender.avatarSeed || sender.userId}
                         label={sender.displayName || sender.username}
                         size={18}
+                        userId={sender.userId}
                       />
                       <span className="font-medium">{sender.displayName || sender.username}</span>
                       <span>@{sender.username}</span>
@@ -768,29 +944,57 @@ export function ChatPane({ chatId, onBack, onMessageSent }: Props) {
                 })()}
 
                 <div
-                  className={`max-w-[80%] whitespace-pre-wrap break-words px-4 py-2.5 text-sm leading-[1.45] sm:max-w-md ${
+                  role={canOpenActions ? 'button' : undefined}
+                  tabIndex={canOpenActions ? 0 : undefined}
+                  aria-label={canOpenActions ? `Message actions for ${msg.body}` : undefined}
+                  aria-expanded={canOpenActions ? isActionsOpen : undefined}
+                  aria-controls={isActionsOpen ? `message-actions-${messageKey}` : undefined}
+                  onClick={canOpenActions ? toggleMessageActions : undefined}
+                  onKeyDown={
+                    canOpenActions
+                      ? (event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            toggleMessageActions();
+                          }
+                        }
+                      : undefined
+                  }
+                  className={`max-w-full whitespace-pre-wrap break-words px-4 py-2.5 text-sm leading-[1.45] sm:max-w-md ${
                     isOwn
                       ? 'thread-bubble-own bg-thread-bubble-mine text-thread-bubble-mine-text'
                       : 'thread-bubble-other bg-thread-bubble-theirs text-thread-bubble-theirs-text'
-                  }`}
+                  } ${canOpenActions ? 'cursor-pointer transition-transform hover:-translate-y-px focus:outline-none focus-visible:ring-2 focus-visible:ring-thread-accent-2' : ''}`}
                 >
                   {msg.body}
                 </div>
 
+                {canOpenActions && (
+                  <MessageActions
+                    id={`message-actions-${messageKey}`}
+                    isOpen={isActionsOpen}
+                    body={msg.body}
+                    canEdit={canEditMessage(msg)}
+                    onClose={closeMessageActions}
+                    onEdit={(body) => handleEditMessage(msg, body)}
+                    onDelete={() => handleDeleteMessage(msg)}
+                  />
+                )}
+
                 <div className="mt-1 flex items-center gap-1.5 px-1 text-[11px] text-thread-muted">
                   <span>{formatTime(msg.createdAt)}</span>
+                  {msg.editedAt && <span aria-label="Edited">Edited</span>}
+                  {msg.isReadOnce && (
+                    <span className="thread-chip px-1.5 py-0.5 text-[10px]" aria-label="Read once">
+                      Read once
+                    </span>
+                  )}
 
                   {isOwn && (
-                    <>
-                      {msg.status === 'sending' && <MessageStatus state="sending" />}
-                      {msg.status === 'sent' && <MessageStatus state="sent" />}
-                      {msg.status === 'failed' && (
-                        <MessageStatus
-                          state="failed"
-                          onRetry={() => handleSend(msg)}
-                        />
-                      )}
-                    </>
+                    <MessageStatus
+                      state={getMessageStatus(msg)}
+                      onRetry={msg.status === 'failed' ? () => handleSend(msg) : undefined}
+                    />
                   )}
                 </div>
               </div>
@@ -837,6 +1041,23 @@ export function ChatPane({ chatId, onBack, onMessageSent }: Props) {
               aria-label="Message"
               className="max-h-[144px] min-h-[44px] flex-1 resize-none bg-transparent px-3 py-2.5 text-sm leading-relaxed text-thread-text placeholder:text-thread-muted focus:outline-none"
             />
+
+            {!groupTitle && conversation?.kind !== 'group' && (
+              <button
+                type="button"
+                onClick={() => setIsReadOnce((active) => !active)}
+                aria-label="Read-once message"
+                aria-pressed={isReadOnce}
+                title="Disappears after the recipient leaves the chat"
+                className={`thread-focus-ring flex h-11 min-h-[44px] w-11 min-w-[44px] shrink-0 items-center justify-center rounded-full border transition-all hover:bg-thread-soft focus:ring-2 focus:ring-thread-accent-2 ${
+                  isReadOnce
+                    ? 'border-thread-accent-2 bg-thread-accent-tint text-thread-accent-2'
+                    : 'border-thread-border text-thread-muted'
+                }`}
+              >
+                <EyeOff className="w-4 h-4" />
+              </button>
+            )}
 
             <button
               type="submit"

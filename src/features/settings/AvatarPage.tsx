@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { getCurrentUser, updateAvatarSeed } from '@/lib/apiClient';
 import { IdenticonAvatar } from '@/features/chat/components/IdenticonAvatar';
-import { AVATAR_PRESETS, getAvatarPreset } from '@/lib/avatarPresets';
+import { AVATAR_PRESETS, getAvatarPreset, getPresetIdForSeed } from '@/lib/avatarPresets';
 import { ArrowLeft, Check, RefreshCw, AlertCircle } from 'lucide-react';
 
 export default function AvatarPage() {
@@ -10,6 +10,7 @@ export default function AvatarPage() {
   // ── User state ───────────────────────────────────────────────────
   const [pageState, setPageState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [avatarSeed, setAvatarSeed] = useState<string>('');
+  const [userId, setUserId] = useState<string>('');
   const [username, setUsername] = useState<string>('');
   const [selectedId, setSelectedId] = useState<string>('default');
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -27,8 +28,9 @@ export default function AvatarPage() {
         return;
       }
       setAvatarSeed(res.data.avatarSeed ?? '');
+      setUserId(res.data.id);
       setUsername(res.data.username);
-      setSelectedId(res.data.avatarSeed ? res.data.avatarSeed : 'default');
+      setSelectedId(getPresetIdForSeed(res.data.avatarSeed));
       setPageState('ready');
     } catch {
       setPageState('error');
@@ -42,7 +44,8 @@ export default function AvatarPage() {
   // ── Save ─────────────────────────────────────────────────────────
   const handleSave = async () => {
     const preset = getAvatarPreset(selectedId);
-    const seedToSave = preset.seed ?? username;
+    // Default deliberately saves an empty seed; the API stores it as NULL.
+    const seedToSave = preset.id === 'default' ? '' : preset.seed;
     setSaveState('saving');
     setSaveError('');
     try {
@@ -119,6 +122,7 @@ export default function AvatarPage() {
               seed={avatarSeed || username}
               label={username}
               size={64}
+              userId={userId || undefined}
             />
             <div>
               <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{username}</p>

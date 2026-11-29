@@ -38,6 +38,7 @@ export default function SettingsPage() {
 
   // ── User state ───────────────────────────────────────────────────
   const [pageState, setPageState] = useState<PageState>('loading');
+  const [userId, setUserId] = useState('');
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [displayNameDraft, setDisplayNameDraft] = useState('');
@@ -81,6 +82,7 @@ export default function SettingsPage() {
         setPageState('error');
         return;
       }
+      setUserId(res.data.id);
       setUsername(res.data.username);
       setDisplayName(res.data.displayName);
       setDisplayNameDraft(res.data.displayName);
@@ -224,7 +226,7 @@ export default function SettingsPage() {
             Avatar
           </h2>
           <div className="flex items-center gap-4">
-            <IdenticonAvatar seed={avatarSeed || username} label={displayName || username} size={48} />
+            <IdenticonAvatar seed={avatarSeed || username} label={displayName || username} size={48} userId={userId || undefined} />
             <div>
               <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{username}</p>
               <Link

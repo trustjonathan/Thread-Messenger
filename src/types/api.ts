@@ -56,6 +56,9 @@ export interface ConversationSummary {
     createdAt: string;
   } | null;
   unreadCount: number;
+  /** Other member's receipt timestamps, used to derive sent/delivered/read ticks. */
+  lastDeliveredAt: string | null;
+  lastReadAt: string | null;
 }
 
 export interface Message {
@@ -65,6 +68,8 @@ export interface Message {
   clientId: string;
   body: string;
   createdAt: string;
+  editedAt?: string | null;
+  isReadOnce?: boolean;
   deliveryStatus?: 'queued' | 'failed';
 }
 

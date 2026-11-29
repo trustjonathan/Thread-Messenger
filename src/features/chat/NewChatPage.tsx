@@ -4,7 +4,7 @@ import {
   searchUserByUsername,
   getOrCreateDirectConversation,
 } from '@/lib/apiClient';
-import { Avatar } from './components/Avatar';
+import { IdenticonAvatar } from './components/IdenticonAvatar';
 import { getHumanErrorMessage } from './components/ErrorMessage';
 import { ArrowLeft, Search, UserX, Copy, MessageSquare, AlertCircle, RefreshCw } from 'lucide-react';
 import { InviteFriendsModal } from './components/InviteFriendsModal';
@@ -13,6 +13,7 @@ interface UserPreview {
   id: string;
   username: string;
   displayName: string;
+  avatarSeed?: string | null;
 }
 
 interface NewChatContentProps {
@@ -202,7 +203,12 @@ export function NewChatContent({ onNavigate, onBack, pane = false }: NewChatCont
         {foundUser && (
           <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
-              <Avatar name={foundUser.displayName || foundUser.username} size="md" />
+              <IdenticonAvatar
+                seed={foundUser.avatarSeed || foundUser.username}
+                label={foundUser.displayName || foundUser.username}
+                size={40}
+                userId={foundUser.id}
+              />
               <div className="min-w-0">
                 <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
                   {foundUser.displayName || foundUser.username}

@@ -6,11 +6,13 @@ import {
   cacheMessages,
   cacheProfile,
   completeQueuedMessage,
+  deleteCachedMessages,
   failQueuedMessage,
   getCachedConversations,
   getCachedMessages,
   getCachedProfile,
   getQueuedMessages,
+  patchCachedMessage,
   queueMessage,
 } from './offlineCache';
 import type {
@@ -28,6 +30,38 @@ import type {
   AiChatResponse,
   ResolvedInvite,
 } from '../types/api';
+
+/** A conversation member's receipt timestamps, delivered over realtime. */
+export interface ConversationReceipt {
+  conversationId: string;
+  userId: string;
+  lastReadAt: string | null;
+  lastDeliveredAt: string | null;
+}
+
+/** Minimum information needed to remove a deleted message locally. */
+export interface MessageDeleteInfo {
+  id: string;
+  clientId?: string;
+  conversationId?: string;
+}
+
+/** Optional lifecycle listeners accepted by subscribeToUserMessages. */
+/** A public profile change delivered over realtime. */
+export interface ProfileUpdate {
+  userId: string;
+  avatarSeed: string | null;
+  displayName: string | null;
+  username: string | null;
+}
+
+export interface MessageSubscriptionHandlers {
+  onResync?: () => void;
+  onUpdate?: (message: Message) => void;
+  onDelete?: (message: MessageDeleteInfo) => void;
+  onReceipt?: (receipt: ConversationReceipt) => void;
+  onProfileUpdate?: (profile: ProfileUpdate) => void;
+}
 
 export const OFFLINE_MESSAGE_SYNCED_EVENT = 'thread:offline-message-synced';
 
@@ -233,6 +267,7 @@ export async function searchUserByUsername(
         id: first.id,
         username: first.username,
         displayName: first.display_name,
+        avatarSeed: first.avatar_seed,
       },
       error: null,
     };
@@ -311,6 +346,7 @@ export async function listConversations(
             id: row.other_user_id,
             username: row.other_username ?? '',
             displayName: row.other_display_name ?? '',
+            avatarSeed: row.other_avatar_seed ?? null,
           }
         : null,
       memberCount: Number(row.member_count ?? 0),
@@ -323,6 +359,8 @@ export async function listConversations(
           }
         : null,
       unreadCount: Number(row.unread_count),
+      lastDeliveredAt: row.other_last_delivered_at ?? null,
+      lastReadAt: row.other_last_read_at ?? null,
     }));
 
     const user = await getLocalSessionUser(client);
@@ -356,7 +394,7 @@ export async function loadMessages(
   try {
     let query = client
       .from('messages')
-      .select('id, conversation_id, sender_id, client_id, body, created_at')
+      .select('id, conversation_id, sender_id, client_id, body, created_at, edited_at, is_read_once')
       .eq('conversation_id', params.conversationId)
       .order('created_at', { ascending: false })
       .order('id', { ascending: false })
@@ -391,6 +429,8 @@ export async function loadMessages(
       clientId: r.client_id,
       body: r.body,
       createdAt: r.created_at,
+      editedAt: r.edited_at,
+      isReadOnce: r.is_read_once,
     }));
 
     const last = messages[messages.length - 1];
@@ -427,7 +467,7 @@ export async function loadMessages(
 }
 
 async function queueMessageAfterNetworkFailure(
-  params: { conversationId: string; body: string; clientId: string },
+  params: { conversationId: string; body: string; clientId: string; isReadOnce?: boolean },
   client: SupabaseClient<Database>,
   error: unknown
 ): Promise<ApiResult<Message>> {
@@ -445,6 +485,7 @@ async function queueMessageAfterNetworkFailure(
       clientId: params.clientId,
       body: params.body,
       createdAt: new Date().toISOString(),
+      isReadOnce: params.isReadOnce ?? false,
     });
     return { data: queued, error: null };
   } catch (cacheError) {
@@ -462,6 +503,7 @@ export async function sendMessage(
     conversationId: string;
     body: string;
     clientId: string;
+    isReadOnce?: boolean;
   },
   client: SupabaseClient<Database> = defaultClient
 ): Promise<ApiResult<Message>> {
@@ -470,6 +512,7 @@ export async function sendMessage(
       p_conversation_id: params.conversationId,
       p_body: params.body,
       p_client_id: params.clientId,
+      p_is_read_once: params.isReadOnce ?? false,
     });
 
     if (error) {
@@ -483,6 +526,8 @@ export async function sendMessage(
       clientId: data.client_id,
       body: data.body,
       createdAt: data.created_at,
+      editedAt: data.edited_at,
+      isReadOnce: data.is_read_once,
     };
     const user = await getLocalSessionUser(client);
     if (user) {
@@ -538,6 +583,7 @@ async function runQueuedMessageSync(
         p_conversation_id: queued.conversationId,
         p_body: queued.body,
         p_client_id: queued.clientId,
+        p_is_read_once: queued.isReadOnce ?? false,
       });
 
       if (error) {
@@ -562,6 +608,8 @@ async function runQueuedMessageSync(
         clientId: data.client_id,
         body: data.body,
         createdAt: data.created_at,
+        editedAt: data.edited_at,
+        isReadOnce: data.is_read_once,
       };
       await completeQueuedMessage(userId, queued.clientId, syncedMessage);
       notifyOfflineMessageSynced(syncedMessage);
@@ -591,6 +639,111 @@ export async function markRead(
     }
 
     return { data: undefined, error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+/** Acknowledges that messages in a conversation reached the receiver's device. */
+export async function markDelivered(
+  conversationId: string,
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<void>> {
+  try {
+    const { error } = await client.rpc('mark_delivered', {
+      p_conversation_id: conversationId,
+    });
+    if (error) return { data: null, error: mapError(error) };
+    return { data: undefined, error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+/** Edits one of the authenticated user's messages within the server-side window. */
+export async function editMessage(
+  params: { messageId: string; body: string },
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<Message>> {
+  try {
+    const { data, error } = await client.rpc('edit_message', {
+      p_message_id: params.messageId,
+      p_body: params.body,
+    });
+    if (error) return { data: null, error: mapError(error) };
+
+    const message: Message = {
+      id: data.id,
+      conversationId: data.conversation_id,
+      senderId: data.sender_id,
+      clientId: data.client_id,
+      body: data.body,
+      createdAt: data.created_at,
+      editedAt: data.edited_at,
+      isReadOnce: data.is_read_once,
+    };
+    const user = await getLocalSessionUser(client);
+    if (user) {
+      try {
+        await patchCachedMessage(user.id, message);
+      } catch (cacheError) {
+        logOfflineCacheError('patch an edited message', cacheError);
+      }
+    }
+    return { data: message, error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+/** Hard-deletes one of the authenticated user's messages for every member. */
+export async function deleteMessage(
+  messageId: string,
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<void>> {
+  try {
+    const { error } = await client.rpc('delete_message', {
+      p_message_id: messageId,
+    });
+    if (error) return { data: null, error: mapError(error) };
+
+    const user = await getLocalSessionUser(client);
+    if (user) {
+      try {
+        await deleteCachedMessages(user.id, { id: messageId });
+      } catch (cacheError) {
+        logOfflineCacheError('remove a deleted message', cacheError);
+      }
+    }
+    return { data: undefined, error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+/** Burns read-once messages the caller has already read; returns removed IDs. */
+export async function consumeReadOnce(
+  conversationId: string,
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<string[]>> {
+  try {
+    const { data, error } = await client.rpc('consume_read_once', {
+      p_conversation_id: conversationId,
+    });
+    if (error) return { data: null, error: mapError(error) };
+
+    const deletedIds = data ?? [];
+    const user = await getLocalSessionUser(client);
+    if (user) {
+      try {
+        for (const id of deletedIds) {
+          await deleteCachedMessages(user.id, { id });
+        }
+      } catch (cacheError) {
+        logOfflineCacheError('remove consumed read-once messages', cacheError);
+      }
+    }
+    return { data: deletedIds, error: null };
   } catch (err) {
     return { data: null, error: mapError(err) };
   }
@@ -709,28 +862,108 @@ export async function updateLastSeen(
  * on reconnection, on tab visibility change to visible, and on window focus.
  * UI builders should place their conversation/message refetch logic inside `onResync`.
  *
+ * The third argument accepts either a legacy `onResync` callback or a handlers
+ * object with `onResync`, `onUpdate`, `onDelete` and `onReceipt` listeners.
  * The underlying transport (Postgres Changes) is encapsulated and may be swapped for
  * Broadcast in future scaling revisions without breaking this signature.
  */
 
 // One shared channel per userId, ref-counted across callers.
 type MessageListener = (message: Message) => void;
+type UpdateListener = (message: Message) => void;
+type DeleteListener = (message: MessageDeleteInfo) => void;
+type ReceiptListener = (receipt: ConversationReceipt) => void;
+type ProfileListener = (profile: ProfileUpdate) => void;
 
 interface UserSubscription {
   channel: RealtimeChannel;
   messageListeners: Set<MessageListener>;
   resyncListeners: Set<() => void>;
+  updateListeners: Set<UpdateListener>;
+  deleteListeners: Set<DeleteListener>;
+  receiptListeners: Set<ReceiptListener>;
+  profileListeners: Set<ProfileListener>;
   refCount: number;
 }
 
 const userSubscriptions = new Map<string, UserSubscription>();
 
+type MessageRow = Database['public']['Tables']['messages']['Row'];
+type MemberRow = Database['public']['Tables']['conversation_members']['Row'];
+type ProfileRow = Database['public']['Tables']['profiles']['Row'];
+
+function mapMessageRow(raw: Partial<MessageRow> | null | undefined): Message | null {
+  if (!raw?.id || !raw.conversation_id || !raw.sender_id || !raw.client_id || !raw.body || !raw.created_at) {
+    return null;
+  }
+  return {
+    id: raw.id,
+    conversationId: raw.conversation_id,
+    senderId: raw.sender_id,
+    clientId: raw.client_id,
+    body: raw.body,
+    createdAt: raw.created_at,
+    editedAt: raw.edited_at ?? null,
+    isReadOnce: raw.is_read_once ?? false,
+  };
+}
+
+function mapReceiptRow(raw: Partial<MemberRow> | null | undefined): ConversationReceipt | null {
+  if (!raw?.conversation_id || !raw.user_id) return null;
+  return {
+    conversationId: raw.conversation_id,
+    userId: raw.user_id,
+    lastReadAt: raw.last_read_at ?? null,
+    lastDeliveredAt: raw.last_delivered_at ?? null,
+  };
+}
+
+function mapProfileRow(raw: Partial<ProfileRow> | null | undefined): ProfileUpdate | null {
+  if (!raw?.id) return null;
+  return {
+    userId: raw.id,
+    avatarSeed: raw.avatar_seed ?? null,
+    displayName: raw.display_name ?? null,
+    username: raw.username ?? null,
+  };
+}
+
+function notifyListeners<T>(listeners: Set<(value: T) => void>, value: T): void {
+  for (const listener of listeners) {
+    try {
+      listener(value);
+    } catch {
+      // ignore listener errors
+    }
+  }
+}
+
+function notifyVoidListeners(listeners: Set<() => void>): void {
+  for (const listener of listeners) {
+    try {
+      listener();
+    } catch {
+      // ignore listener errors
+    }
+  }
+}
+
+function normalizeHandlers(
+  onResyncOrHandlers?: (() => void) | MessageSubscriptionHandlers
+): MessageSubscriptionHandlers {
+  if (typeof onResyncOrHandlers === 'function') {
+    return { onResync: onResyncOrHandlers };
+  }
+  return onResyncOrHandlers ?? {};
+}
+
 export function subscribeToUserMessages(
   userId: string,
   onMessage: (message: Message) => void,
-  onResync?: () => void,
+  onResyncOrHandlers?: (() => void) | MessageSubscriptionHandlers,
   client: SupabaseClient<Database> = defaultClient
 ): () => void {
+  const handlers = normalizeHandlers(onResyncOrHandlers);
   const channelName = `user-messages:${userId}`;
   const ts = () => new Date().toISOString().split('T')[1].split('.')[0];
 
@@ -744,33 +977,63 @@ export function subscribeToUserMessages(
 
     channel.on(
       'postgres_changes',
-      {
-        event: 'INSERT',
-        schema: 'public',
-        table: 'messages',
-      },
+      { event: 'INSERT', schema: 'public', table: 'messages' },
       (payload) => {
-        const raw = payload.new as Database['public']['Tables']['messages']['Row'];
-        if (!raw) return;
-        const message: Message = {
-          id: raw.id,
-          conversationId: raw.conversation_id,
-          senderId: raw.sender_id,
-          clientId: raw.client_id,
-          body: raw.body,
-          createdAt: raw.created_at,
-        };
+        const message = mapMessageRow(payload.new as Partial<MessageRow>);
+        if (!message) return;
         void cacheMessages(userId, [message]).catch((cacheError) => {
           logOfflineCacheError('cache a received message', cacheError);
         });
-        // Fan out to all registered message listeners.
-        for (const listener of sub.messageListeners) {
-          try {
-            listener(message);
-          } catch {
-            // ignore listener errors
-          }
-        }
+        notifyListeners(sub.messageListeners, message);
+      }
+    );
+
+    channel.on(
+      'postgres_changes',
+      { event: 'UPDATE', schema: 'public', table: 'messages' },
+      (payload) => {
+        const message = mapMessageRow(payload.new as Partial<MessageRow>);
+        if (!message) return;
+        void patchCachedMessage(userId, message).catch((cacheError) => {
+          logOfflineCacheError('patch an updated message', cacheError);
+        });
+        notifyListeners(sub.updateListeners, message);
+      }
+    );
+
+    channel.on(
+      'postgres_changes',
+      { event: 'DELETE', schema: 'public', table: 'messages' },
+      (payload) => {
+        const raw = payload.old as Partial<MessageRow>;
+        const info: MessageDeleteInfo = {
+          id: raw.id ?? '',
+          clientId: raw.client_id ?? undefined,
+          conversationId: raw.conversation_id ?? undefined,
+        };
+        if (!info.id && !info.clientId) return;
+        void deleteCachedMessages(userId, info).catch((cacheError) => {
+          logOfflineCacheError('remove a deleted message', cacheError);
+        });
+        notifyListeners(sub.deleteListeners, info);
+      }
+    );
+
+    channel.on(
+      'postgres_changes',
+      { event: 'UPDATE', schema: 'public', table: 'conversation_members' },
+      (payload) => {
+        const receipt = mapReceiptRow(payload.new as Partial<MemberRow>);
+        if (receipt) notifyListeners(sub.receiptListeners, receipt);
+      }
+    );
+
+    channel.on(
+      'postgres_changes',
+      { event: 'UPDATE', schema: 'public', table: 'profiles' },
+      (payload) => {
+        const profile = mapProfileRow(payload.new as Partial<ProfileRow>);
+        if (profile) notifyListeners(sub.profileListeners, profile);
       }
     );
 
@@ -778,13 +1041,7 @@ export function subscribeToUserMessages(
       console.log(`[${ts()}] [api] channel ${channelName} status=${status}`);
       if (status === 'SUBSCRIBED') {
         console.log(`[${ts()}] [api] channel ${channelName} SUBSCRIBED -> calling onResync`);
-        for (const listener of sub.resyncListeners) {
-          try {
-            listener();
-          } catch {
-            // ignore listener errors
-          }
-        }
+        notifyVoidListeners(sub.resyncListeners);
       }
     });
 
@@ -792,6 +1049,10 @@ export function subscribeToUserMessages(
       channel,
       messageListeners: new Set(),
       resyncListeners: new Set(),
+      updateListeners: new Set(),
+      deleteListeners: new Set(),
+      receiptListeners: new Set(),
+      profileListeners: new Set(),
       refCount: 0,
     };
     userSubscriptions.set(userId, sub);
@@ -802,32 +1063,24 @@ export function subscribeToUserMessages(
 
   // Register this caller's listeners.
   sub.messageListeners.add(onMessage);
-  if (onResync) sub.resyncListeners.add(onResync);
+  if (handlers.onResync) sub.resyncListeners.add(handlers.onResync);
+  if (handlers.onUpdate) sub.updateListeners.add(handlers.onUpdate);
+  if (handlers.onDelete) sub.deleteListeners.add(handlers.onDelete);
+  if (handlers.onReceipt) sub.receiptListeners.add(handlers.onReceipt);
+  if (handlers.onProfileUpdate) sub.profileListeners.add(handlers.onProfileUpdate);
   sub.refCount++;
 
   // Reconnection and gap-recovery event listeners (document-level, shared per user).
   const handleVisibilityChange = () => {
     if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
       console.log(`[${ts()}] [api] channel ${channelName} visibilitychange -> calling onResync`);
-      for (const listener of sub.resyncListeners) {
-        try {
-          listener();
-        } catch {
-          // ignore listener errors
-        }
-      }
+      notifyVoidListeners(sub.resyncListeners);
     }
   };
 
   const handleWindowFocus = () => {
     console.log(`[${ts()}] [api] channel ${channelName} window focus -> calling onResync`);
-    for (const listener of sub.resyncListeners) {
-      try {
-        listener();
-      } catch {
-        // ignore listener errors
-      }
-    }
+    notifyVoidListeners(sub.resyncListeners);
   };
 
   if (typeof document !== 'undefined') {
@@ -841,7 +1094,11 @@ export function subscribeToUserMessages(
   return () => {
     console.log(`[${ts()}] [api] channel ${channelName} cleanup (refCount=${sub.refCount})`);
     sub.messageListeners.delete(onMessage);
-    if (onResync) sub.resyncListeners.delete(onResync);
+    if (handlers.onResync) sub.resyncListeners.delete(handlers.onResync);
+    if (handlers.onUpdate) sub.updateListeners.delete(handlers.onUpdate);
+    if (handlers.onDelete) sub.deleteListeners.delete(handlers.onDelete);
+    if (handlers.onReceipt) sub.receiptListeners.delete(handlers.onReceipt);
+    if (handlers.onProfileUpdate) sub.profileListeners.delete(handlers.onProfileUpdate);
     sub.refCount--;
 
     if (typeof document !== 'undefined') {
@@ -1299,7 +1556,12 @@ export async function searchUsersByPrefix(
     const { data, error } = await client.rpc('search_users_by_prefix', { p_query: query });
     if (error) return { data: null, error: mapError(error) };
     return {
-      data: (data || []).map((r) => ({ id: r.id, username: r.username, displayName: r.display_name, avatarSeed: null })),
+      data: (data || []).map((r) => ({
+        id: r.id,
+        username: r.username,
+        displayName: r.display_name,
+        avatarSeed: r.avatar_seed ?? null,
+      })),
       error: null,
     };
   } catch (err) {

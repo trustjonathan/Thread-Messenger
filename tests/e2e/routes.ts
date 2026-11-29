@@ -12,6 +12,7 @@ export const ROUTES = {
   chat: (conversationId: string) => `/chats/${conversationId}`,
   newChat: '/chats/new',
   settings: '/settings',
+  settingsAvatar: '/settings/avatar',
   ai: '/ai',
   privacy: '/privacy',
   terms: '/terms',
@@ -106,6 +107,36 @@ export const SELECTORS = {
       page.getByRole('img', { name: 'Sending' }),
     sentIndicator: (page: Page) =>
       page.getByRole('img', { name: 'Sent' }),
+    deliveredIndicator: (page: Page) =>
+      page.getByRole('img', { name: 'Delivered' }),
+    readIndicator: (page: Page) =>
+      page.getByRole('img', { name: 'Read', exact: true }),
+    readOnceToggle: (page: Page) =>
+      page.getByRole('button', { name: 'Read-once message' }),
+    readOnceBadge: (page: Page) =>
+      page.getByLabel('Read once'),
+    // Own message bubbles are the action trigger; the row renders inline below
+    // the bubble instead of in a popover.
+    messageActionsFor: (page: Page, body: string) =>
+      SELECTORS.chat.messageHistory(page).getByText(body, { exact: true }),
+    messageActionsRow: (page: Page) =>
+      page.getByRole('group', { name: 'Message actions' }),
+    copyMenuItem: (page: Page) =>
+      page.getByRole('button', { name: 'Copy message' }),
+    editMenuItem: (page: Page) =>
+      page.getByRole('button', { name: 'Edit message' }),
+    deleteMenuItem: (page: Page) =>
+      page.getByRole('button', { name: 'Delete message' }),
+    copiedLabel: (page: Page) =>
+      page.getByText('Copied', { exact: true }),
+    editInput: (page: Page) =>
+      page.getByRole('textbox', { name: 'Edit message' }),
+    saveEditButton: (page: Page) =>
+      page.getByRole('button', { name: 'Save edit' }),
+    confirmDeleteButton: (page: Page) =>
+      page.getByRole('button', { name: 'Delete', exact: true }),
+    editedLabel: (page: Page) =>
+      page.getByLabel('Edited'),
     // Send failures currently render only the generic retry affordance; the
     // human-readable error code is not surfaced in the chat UI.
     sendFailureNotice: (page: Page) =>

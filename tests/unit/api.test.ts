@@ -211,6 +211,11 @@ describe('API Unit Tests (Mocked Client)', () => {
 
       expect(mockDoc.addEventListener).toHaveBeenCalledWith('visibilitychange', expect.any(Function));
       expect(mockWin.addEventListener).toHaveBeenCalledWith('focus', expect.any(Function));
+      expect(mockChannel.on).toHaveBeenCalledWith(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'profiles' },
+        expect.any(Function)
+      );
 
       // Call cleanup
       unsubscribe();

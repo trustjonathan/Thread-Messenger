@@ -4,6 +4,7 @@ import {
   listConversations,
   subscribeToUserMessages,
   getCurrentUser,
+  markDelivered,
 } from '@/lib/apiClient';
 import type { ConversationSummary, CurrentUser, Message } from '@/types/api';
 import { Sidebar } from './Sidebar';
@@ -13,6 +14,10 @@ import { AiChat } from './AiChat';
 import { NewChatContent } from '@/features/chat/NewChatPage';
 import { useIsDesktop } from '@/hooks/useMediaQuery';
 import { useResizableSidebar } from '@/hooks/useResizableSidebar';
+import {
+  useSetAvatarSeedOverride,
+  useSetAvatarSeedOverrides,
+} from '@/lib/avatarOverride';
 import { InviteFriendsModal } from '@/features/chat/components/InviteFriendsModal';
 
 export default function ChatLayout() {
@@ -30,6 +35,8 @@ export default function ChatLayout() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const setAvatarSeedOverride = useSetAvatarSeedOverride();
+  const setAvatarSeedOverrides = useSetAvatarSeedOverrides();
 
   const chatIdRef = useRef(chatId);
   chatIdRef.current = chatId;
@@ -43,6 +50,14 @@ export default function ChatLayout() {
         setErrorCode(res.error.code);
       } else if (res?.data) {
         setChats(res.data);
+        setAvatarSeedOverrides(
+          res.data
+            .filter((conv) => conv.kind === 'direct' && conv.otherUser?.id)
+            .map((conv) => ({
+              userId: conv.otherUser!.id,
+              avatarSeed: conv.otherUser!.avatarSeed ?? null,
+            }))
+        );
       }
     } catch {
       setErrorCode('OPERATION_FAILED');
@@ -50,7 +65,7 @@ export default function ChatLayout() {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, []);
+  }, [setAvatarSeedOverrides]);
 
   useEffect(() => {
     let mounted = true;
@@ -79,12 +94,17 @@ export default function ChatLayout() {
       currentUser.id,
       (incomingMsg: Message) => {
         const activeId = chatIdRef.current;
+        const isOwnMessage = incomingMsg.senderId === currentUser.id;
+
+        // Reaching the device is distinct from opening the chat, so only
+        // delivery is acknowledged here; read state is set by ChatPane.
+        if (!isOwnMessage) markDelivered(incomingMsg.conversationId).catch(() => {});
+
         setChats((prev) =>
           prev.map((conv) => {
             if (conv.conversationId !== incomingMsg.conversationId) return conv;
 
             const isActive = conv.conversationId === activeId;
-            const isOwnMessage = incomingMsg.senderId === currentUser.id;
             const newUnread =
               isActive || isOwnMessage
                 ? (conv.unreadCount || 0)
@@ -103,8 +123,22 @@ export default function ChatLayout() {
           })
         );
       },
-      () => {
-        fetchConversations(true);
+      {
+        onResync: () => {
+          fetchConversations(true);
+        },
+        onUpdate: () => {
+          fetchConversations(true);
+        },
+        onDelete: () => {
+          fetchConversations(true);
+        },
+        onReceipt: () => {
+          fetchConversations(true);
+        },
+        onProfileUpdate: (profile) => {
+          setAvatarSeedOverride(profile.userId, profile.avatarSeed);
+        },
       }
     );
 
@@ -113,7 +147,7 @@ export default function ChatLayout() {
         unsubscribe();
       }
     };
-  }, [currentUser?.id, fetchConversations]);
+  }, [currentUser?.id, fetchConversations, setAvatarSeedOverride]);
 
   const handleSelect = useCallback(
     (id: string) => {
@@ -155,6 +189,10 @@ export default function ChatLayout() {
   const handleBack = () => {
     navigate('/chats');
   };
+
+  const activeConversation = chatId
+    ? chats.find((conv) => conv.conversationId === chatId) ?? null
+    : null;
 
   // Keyboard: Esc on desktop closes open chat, AI pane, or new-chat pane
   useEffect(() => {
@@ -240,6 +278,7 @@ export default function ChatLayout() {
           ) : chatId ? (
             <ChatPane
               chatId={chatId}
+              conversation={activeConversation}
               onBack={handleBack}
               onMessageSent={handleMessageSent}
             />

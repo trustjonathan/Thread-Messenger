@@ -35,6 +35,7 @@ VITE_SUPABASE_ANON_KEY=<your_local_or_remote_anon_key>
 Maintainer-authorized changes are recorded in [NEEDS_API.md](NEEDS_API.md):
 
 * `20261128000001_remove_ai_quota.sql` — Thread AI is unrestricted (no quota RPCs/cooldowns) and `send_message` checks all active group members for blocks.
+* `20261128000002_message_lifecycle.sql` — read-once messages (1:1 only, burned after the receiver leaves), sender-only edit (15 minutes) and delete-for-everyone, and conversation-level delivery/read receipts for three-state ticks.
 * Generated DB types were brought back in sync with migrations; client-side `as never`/`any` contract casts were removed.
 
 Contributors should still treat the files listed under **Contract Rules** as read-only and request changes through `NEEDS_API.md`.

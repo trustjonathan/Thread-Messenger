@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { ArrowLeft, Plus, X } from 'lucide-react';
 import { createGroup, searchUserByUsername } from '@/lib/apiClient';
+import { IdenticonAvatar } from './components/IdenticonAvatar';
 import type { UserProfilePreview } from '@/types/api';
 
 export default function NewGroupPage() {
@@ -77,7 +78,13 @@ export default function NewGroupPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           {members.map((m) => (
-            <span key={m.id} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-sm">
+            <span key={m.id} className="inline-flex items-center gap-2 py-1 pl-1 pr-3 rounded-full bg-slate-100 dark:bg-slate-800 text-sm">
+              <IdenticonAvatar
+                seed={m.avatarSeed || m.username}
+                label={m.displayName || m.username}
+                size={24}
+                userId={m.id}
+              />
               @{m.username}
               <button type="button" onClick={() => setMembers((prev) => prev.filter((x) => x.id !== m.id))} aria-label={`Remove ${m.username}`}>
                 <X className="w-3.5 h-3.5" />
