@@ -61,6 +61,25 @@ test.describe('Forums UI', () => {
     await expect(SELECTORS.forums.heading(page)).toBeVisible();
   });
 
+  test('back arrow returns signed-in users from forums to chats', async ({ page }) => {
+    await signInAsMockMember(page);
+
+    await page.goto(ROUTES.forum('development'));
+    await expect(SELECTORS.forums.backToChats(page)).toBeVisible();
+    const widths = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+    }));
+    expect(widths.scrollWidth).toBeLessThanOrEqual(widths.clientWidth);
+    await SELECTORS.forums.backToChats(page).click();
+    await expect(page).toHaveURL(/\/chats$/);
+
+    await page.goto(ROUTES.forums);
+    await expect(SELECTORS.forums.backToChats(page)).toBeVisible();
+    await SELECTORS.forums.backToChats(page).click();
+    await expect(page).toHaveURL(/\/chats$/);
+  });
+
   test('logged-out preview shows only public forum fields and hands off to sign-in', async ({ page }) => {
     await page.goto(ROUTES.forum('development'));
 

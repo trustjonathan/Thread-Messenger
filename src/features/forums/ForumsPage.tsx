@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, ArrowRight, RefreshCw, Users } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowRight, RefreshCw, Users } from 'lucide-react';
 import { listForums, signInWithGoogle } from '@/lib/apiClient';
 import type { CurrentUser, ForumSummary, ForumCursor, Paginated } from '@/types/api';
 
@@ -134,6 +134,14 @@ export default function ForumsPage({ user, authLoading }: ForumsPageProps) {
         className="min-h-screen overflow-x-hidden bg-thread-bg px-4 py-6 text-thread-text sm:py-10"
       >
         <div className="mx-auto w-full max-w-5xl space-y-6 animate-thread-in">
+        <Link
+          to="/chats"
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold text-thread-muted hover:text-thread-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-thread-accent-2"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Back to chats
+        </Link>
+
         <header className="space-y-2">
           <h1 className="text-3xl font-bold tracking-tight">Browse forums</h1>
           <p className="text-sm leading-6 text-thread-muted">

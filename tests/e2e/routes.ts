@@ -168,6 +168,8 @@ export const SELECTORS = {
         .getByRole('link', { name: 'Forums' }),
     sidebarMenuItem: (page: Page) =>
       page.getByRole('menuitem', { name: 'Forums' }),
+    backToChats: (page: Page) =>
+      page.getByRole('link', { name: 'Back to chats' }),
   },
 
   forum: {

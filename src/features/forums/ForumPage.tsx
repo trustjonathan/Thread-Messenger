@@ -608,13 +608,21 @@ export default function ForumPage({ user, authLoading }: ForumPageProps) {
         className="min-h-screen overflow-x-hidden bg-thread-bg px-4 py-6 text-thread-text sm:py-10"
       >
         <div className="mx-auto w-full max-w-3xl space-y-6 animate-thread-in">
-        <Link
-          to="/forums"
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold text-thread-muted hover:text-thread-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-thread-accent-2"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Browse forums
-        </Link>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <Link
+            to="/chats"
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold text-thread-muted hover:text-thread-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-thread-accent-2"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            Back to chats
+          </Link>
+          <Link
+            to="/forums"
+            className="inline-flex min-h-11 items-center rounded-lg text-sm font-semibold text-thread-muted hover:text-thread-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-thread-accent-2"
+          >
+            Browse forums
+          </Link>
+        </div>
 
         <header className="thread-card flex flex-col gap-5 p-5 sm:flex-row sm:items-start sm:justify-between sm:p-6">
           <div className="min-w-0 space-y-2">
