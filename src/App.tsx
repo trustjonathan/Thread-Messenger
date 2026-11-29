@@ -8,6 +8,7 @@ import {
 } from 'react-router-dom';
 import { flushQueuedMessages, onAuthChange, updateLastSeen } from '@/lib/apiClient';
 import { getPendingInviteCode } from '@/lib/inviteStorage';
+import { getPendingForumSlug } from '@/lib/forumStorage';
 import { applyTheme, readThemeOverride, resolveDarkTheme } from '@/lib/theme';
 import type { CurrentUser } from '@/types/api';
 
@@ -28,6 +29,8 @@ const ContactPage = lazy(() => import('./features/public/ContactPage'));
 const WhatsNewPage = lazy(() => import('./features/public/WhatsNewPage'));
 const CreditsPage = lazy(() => import('./features/public/CreditsPage'));
 const InvitePage = lazy(() => import('./features/invite/InviteLandingPage'));
+const ForumPage = lazy(() => import('./features/forums/ForumPage'));
+const ForumsPage = lazy(() => import('./features/forums/ForumsPage'));
 
 // Context
 import { AvatarOverrideProvider } from '@/lib/avatarOverride';
@@ -97,6 +100,10 @@ function GuestRoute({
     if (!user.usernameSet) {
       return <Navigate to="/choose-username" replace />;
     }
+    const pendingForum = getPendingForumSlug();
+    if (pendingForum) {
+      return <Navigate to={`/f/${encodeURIComponent(pendingForum)}`} replace />;
+    }
     const pendingInvite = getPendingInviteCode();
     if (pendingInvite) {
       return <Navigate to={`/invite/${encodeURIComponent(pendingInvite)}`} replace />;
@@ -134,6 +141,10 @@ function ChooseUsernameRoute({
   }
 
   if (user.usernameSet) {
+    const pendingForum = getPendingForumSlug();
+    if (pendingForum) {
+      return <Navigate to={`/f/${encodeURIComponent(pendingForum)}`} replace />;
+    }
     return <Navigate to="/chats" replace />;
   }
 
@@ -245,6 +256,10 @@ export function App() {
 
         {/* Invite link landing route */}
         <Route path="/invite/:code" element={<InvitePage />} />
+
+        {/* Forum routes */}
+        <Route path="/forums" element={<ForumsPage user={user} authLoading={loading} />} />
+        <Route path="/f/:slug?" element={<ForumPage user={user} authLoading={loading} />} />
 
         {/* Public Landing Page */}
         <Route path="/landing" element={<LandingPage />} />

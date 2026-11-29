@@ -11,6 +11,13 @@ import type {
   PaginatedMessages,
   UserProfilePreview,
   ResolvedInvite,
+  ForumPreview,
+  ForumSummary,
+  ForumCursor,
+  ForumPost,
+  ForumComment,
+  ForumReport,
+  Paginated,
 } from '../types/api';
 import { mapError, newClientId } from './api';
 import type {
@@ -35,6 +42,45 @@ const simulateLatency = async (): Promise<void> => {
   await new Promise((resolve) => setTimeout(resolve, ms));
 };
 
+interface MockForum {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  createdAt: string;
+  archivedAt: string | null;
+  createdBy: string | null;
+}
+
+interface MockForumMember {
+  forumId: string;
+  userId: string;
+  role: 'owner' | 'moderator' | 'member';
+  joinedAt: string;
+  bannedAt: string | null;
+  leftAt: string | null;
+}
+
+interface MockForumPost {
+  id: string;
+  forumId: string;
+  authorId: string;
+  title: string;
+  body: string;
+  createdAt: string;
+  editedAt: string | null;
+  deletedAt: string | null;
+}
+
+interface MockForumComment {
+  id: string;
+  postId: string;
+  authorId: string;
+  body: string;
+  createdAt: string;
+  deletedAt: string | null;
+}
+
 // Seed In-Memory Store
 interface MockStore {
   currentUserId: string;
@@ -50,6 +96,13 @@ interface MockStore {
   messages: Message[];
   blocks: Set<string>;
   inviteCodes: Map<string, string>;
+  forums: MockForum[];
+  forumMembers: MockForumMember[];
+  forumPosts: MockForumPost[];
+  forumComments: MockForumComment[];
+  forumReports: ForumReport[];
+  platformAdmins: Set<string>;
+  forumRateLimits: Map<string, number[]>;
 }
 
 // Lifecycle listeners registered through subscribeToUserMessages.
@@ -173,6 +226,32 @@ const mockStore: MockStore = {
     ['11111111-1111-1111-1111-111111111111', 'mockcode1234'],
     ['22222222-2222-2222-2222-222222222222', 'alicecode5678'],
   ]),
+  forums: [
+    { id: 'forum-development', slug: 'development', name: 'Development', description: 'Build and ship ideas together.', createdAt: new Date(Date.now() - 3600000 * 48).toISOString(), archivedAt: null, createdBy: null },
+    { id: 'forum-coding', slug: 'coding', name: 'Coding', description: 'Talk code, tools, and debugging.', createdAt: new Date(Date.now() - 3600000 * 47).toISOString(), archivedAt: null, createdBy: null },
+    { id: 'forum-cooking', slug: 'cooking', name: 'Cooking', description: 'Recipes, kitchen wins, and questions.', createdAt: new Date(Date.now() - 3600000 * 46).toISOString(), archivedAt: null, createdBy: null },
+    { id: 'forum-studying', slug: 'studying', name: 'Studying', description: 'Study plans, focus, and notes.', createdAt: new Date(Date.now() - 3600000 * 45).toISOString(), archivedAt: null, createdBy: null },
+    { id: 'forum-agriculture', slug: 'agriculture', name: 'Agriculture', description: 'Farming, crops, and land.', createdAt: new Date(Date.now() - 3600000 * 44).toISOString(), archivedAt: null, createdBy: null },
+    { id: 'forum-kabale-university', slug: 'kabale-university', name: 'Kabale University', description: 'For the Kabale University community.', createdAt: new Date(Date.now() - 3600000 * 43).toISOString(), archivedAt: null, createdBy: null },
+    { id: 'forum-thread-builders', slug: 'thread-builders', name: 'Thread Builders', description: 'People building Thread itself.', createdAt: new Date(Date.now() - 3600000 * 42).toISOString(), archivedAt: null, createdBy: null },
+  ],
+  forumMembers: [
+    { forumId: 'forum-development', userId: mockUsers[0].id, role: 'member', joinedAt: new Date(Date.now() - 3600000 * 40).toISOString(), bannedAt: null, leftAt: null },
+    { forumId: 'forum-development', userId: mockUsers[1].id, role: 'member', joinedAt: new Date(Date.now() - 3600000 * 39).toISOString(), bannedAt: null, leftAt: null },
+    { forumId: 'forum-development', userId: mockUsers[2].id, role: 'member', joinedAt: new Date(Date.now() - 3600000 * 38).toISOString(), bannedAt: null, leftAt: new Date(Date.now() - 3600000 * 10).toISOString() },
+    { forumId: 'forum-development', userId: mockUsers[3].id, role: 'member', joinedAt: new Date(Date.now() - 3600000 * 37).toISOString(), bannedAt: new Date(Date.now() - 3600000 * 11).toISOString(), leftAt: null },
+  ],
+  forumPosts: [
+    { id: 'forum-post-alice', forumId: 'forum-development', authorId: mockUsers[1].id, title: 'Welcome', body: 'Share what you are building here.', createdAt: new Date(Date.now() - 3600000 * 20).toISOString(), editedAt: null, deletedAt: null },
+    { id: 'forum-post-current', forumId: 'forum-development', authorId: mockUsers[0].id, title: 'My first post', body: 'Testing the forums contract.', createdAt: new Date(Date.now() - 3600000 * 19).toISOString(), editedAt: null, deletedAt: null },
+    { id: 'forum-post-charlie', forumId: 'forum-development', authorId: mockUsers[3].id, title: 'Reverse block', body: 'Hidden because this author blocked the caller.', createdAt: new Date(Date.now() - 3600000 * 17).toISOString(), editedAt: null, deletedAt: null },
+  ],
+  forumComments: [
+    { id: 'forum-comment-alice', postId: 'forum-post-current', authorId: mockUsers[1].id, body: 'Looks good to me.', createdAt: new Date(Date.now() - 3600000 * 18).toISOString(), deletedAt: null },
+  ],
+  forumReports: [],
+  platformAdmins: new Set<string>([mockUsers[0].id]),
+  forumRateLimits: new Map<string, number[]>(),
 };
 
 export async function searchUserByUsername(
@@ -847,6 +926,587 @@ export async function streamAiPrompt({
   if (!signal?.aborted) onDone();
 }
 
+/* -------------------------------------------------------------------------- */
+/* Forums: seeded in-memory contract mirror of the hardened SQL RPCs.         */
+/* -------------------------------------------------------------------------- */
+
+const mockBlockedByOthers = new Set<string>([mockUsers[3].id]);
+let mockForumSequence = 1;
+
+function forumError(code: ApiError['code'], message: string): ApiResult<never> {
+  return { data: null, error: { code, message } };
+}
+
+function mockRateLimit(key: string, max: number, windowMs: number): boolean {
+  const now = Date.now();
+  const recent = (mockStore.forumRateLimits.get(key) ?? []).filter((at) => now - at < windowMs);
+  if (recent.length >= max) {
+    mockStore.forumRateLimits.set(key, recent);
+    return false;
+  }
+  recent.push(now);
+  mockStore.forumRateLimits.set(key, recent);
+  return true;
+}
+
+function isHiddenForumAuthor(authorId: string): boolean {
+  return (
+    authorId !== mockStore.currentUserId &&
+    (mockStore.blocks.has(authorId) || mockBlockedByOthers.has(authorId))
+  );
+}
+
+function activeMember(forumId: string, userId = mockStore.currentUserId): MockForumMember | undefined {
+  return mockStore.forumMembers.find(
+    (member) =>
+      member.forumId === forumId &&
+      member.userId === userId &&
+      member.leftAt === null &&
+      member.bannedAt === null
+  );
+}
+
+function moderatorForumIds(): Set<string> {
+  return new Set(
+    mockStore.forumMembers
+      .filter(
+        (member) =>
+          member.userId === mockStore.currentUserId &&
+          member.leftAt === null &&
+          member.bannedAt === null &&
+          (member.role === 'owner' || member.role === 'moderator')
+      )
+      .map((member) => member.forumId)
+  );
+}
+
+function forumPageLimit(limit?: number): number {
+  return Math.min(Math.max(limit ?? 20, 1), 20);
+}
+
+function paginateForumRows<T>(
+  rows: T[],
+  limit: number,
+  cursorOf: (item: T) => ForumCursor
+): Paginated<T> {
+  const hasMore = rows.length > limit;
+  const items = rows.slice(0, limit);
+  const last = items[items.length - 1];
+  return { items, nextCursor: hasMore && last ? cursorOf(last) : null, hasMore };
+}
+
+function sortByCreatedAtDesc<T extends { createdAt: string; id: string }>(rows: T[]): T[] {
+  return [...rows].sort(
+    (a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)
+  );
+}
+
+function withinCursor<T extends { createdAt: string; id: string }>(
+  row: T,
+  cursor?: ForumCursor
+): boolean {
+  if (!cursor) return true;
+  return (
+    row.createdAt < cursor.createdAt ||
+    (row.createdAt === cursor.createdAt && row.id < cursor.id)
+  );
+}
+
+function mapForumSummary(forum: MockForum): ForumSummary {
+  return {
+    id: forum.id,
+    slug: forum.slug,
+    name: forum.name,
+    description: forum.description,
+    createdAt: forum.createdAt,
+    memberCount: mockStore.forumMembers.filter(
+      (member) =>
+        member.forumId === forum.id && member.leftAt === null && member.bannedAt === null
+    ).length,
+    isMember: Boolean(activeMember(forum.id)),
+  };
+}
+
+function mapForumPost(post: MockForumPost): ForumPost {
+  return {
+    id: post.id,
+    forumId: post.forumId,
+    authorId: post.authorId,
+    title: post.title,
+    body: post.body,
+    createdAt: post.createdAt,
+    editedAt: post.editedAt,
+    deletedAt: post.deletedAt,
+    commentCount: mockStore.forumComments.filter(
+      (comment) =>
+        comment.postId === post.id &&
+        comment.deletedAt === null &&
+        !isHiddenForumAuthor(comment.authorId)
+    ).length,
+  };
+}
+
+function mapForumComment(comment: MockForumComment): ForumComment {
+  return {
+    id: comment.id,
+    postId: comment.postId,
+    authorId: comment.authorId,
+    body: comment.body,
+    createdAt: comment.createdAt,
+    deletedAt: comment.deletedAt,
+  };
+}
+
+function findVisiblePost(postId: string): MockForumPost | undefined {
+  const post = mockStore.forumPosts.find(
+    (candidate) => candidate.id === postId && candidate.deletedAt === null
+  );
+  if (!post || isHiddenForumAuthor(post.authorId)) return undefined;
+  const forum = mockStore.forums.find(
+    (candidate) => candidate.id === post.forumId && candidate.archivedAt === null
+  );
+  return forum ? post : undefined;
+}
+
+export async function getForumPreview(slug: string): Promise<ApiResult<ForumPreview>> {
+  if (!mockRateLimit(`forum_preview:${slug}`, 30, 10 * 60 * 1000)) {
+    return forumError('RATE_LIMITED', 'Rate limit exceeded. Please wait before retrying.');
+  }
+  if (!/^[a-z0-9-]{3,40}$/.test(slug)) {
+    return forumError('FORUM_UNAVAILABLE', 'This forum is unavailable.');
+  }
+  const forum = mockStore.forums.find(
+    (candidate) => candidate.slug === slug && candidate.archivedAt === null
+  );
+  if (!forum) return forumError('FORUM_UNAVAILABLE', 'This forum is unavailable.');
+  const summary = mapForumSummary(forum);
+  return {
+    data: {
+      name: summary.name,
+      slug: summary.slug,
+      description: summary.description,
+      memberCount: summary.memberCount,
+    },
+    error: null,
+  };
+}
+
+export async function listForums(
+  params: { cursor?: ForumCursor; limit?: number } = {}
+): Promise<ApiResult<Paginated<ForumSummary>>> {
+  const limit = forumPageLimit(params.limit);
+  const rows = sortByCreatedAtDesc(
+    mockStore.forums.filter(
+      (forum) => forum.archivedAt === null && withinCursor(forum, params.cursor)
+    )
+  )
+    .map(mapForumSummary)
+    .slice(0, limit + 1);
+  return {
+    data: paginateForumRows(rows, limit, (item) => ({
+      createdAt: item.createdAt,
+      id: item.id,
+    })),
+    error: null,
+  };
+}
+
+export async function getForum(slug: string): Promise<ApiResult<ForumSummary>> {
+  const forum = mockStore.forums.find(
+    (candidate) => candidate.slug === slug && candidate.archivedAt === null
+  );
+  if (!forum) return forumError('FORUM_UNAVAILABLE', 'This forum is unavailable.');
+  return { data: mapForumSummary(forum), error: null };
+}
+
+export async function createForum(params: {
+  slug: string;
+  name: string;
+  description: string;
+}): Promise<ApiResult<string>> {
+  if (!mockStore.platformAdmins.has(mockStore.currentUserId)) {
+    return forumError('OPERATION_FAILED', 'The requested operation could not be completed.');
+  }
+  if (!mockRateLimit('forum_create', 20, 60 * 60 * 1000)) {
+    return forumError('RATE_LIMITED', 'Rate limit exceeded. Please wait before retrying.');
+  }
+  if (
+    !/^[a-z0-9-]{3,40}$/.test(params.slug) ||
+    params.name.trim().length < 1 ||
+    params.name.trim().length > 120 ||
+    params.description.trim().length < 1 ||
+    params.description.trim().length > 280 ||
+    mockStore.forums.some((forum) => forum.slug === params.slug)
+  ) {
+    return forumError('VALIDATION_ERROR', 'Invalid input provided.');
+  }
+  const id = `forum-${params.slug}`;
+  mockStore.forums.push({
+    id,
+    slug: params.slug,
+    name: params.name.trim(),
+    description: params.description.trim(),
+    createdAt: new Date().toISOString(),
+    archivedAt: null,
+    createdBy: mockStore.currentUserId,
+  });
+  mockStore.forumMembers.push({
+    forumId: id,
+    userId: mockStore.currentUserId,
+    role: 'owner',
+    joinedAt: new Date().toISOString(),
+    bannedAt: null,
+    leftAt: null,
+  });
+  return { data: id, error: null };
+}
+
+export async function archiveForum(forumId: string): Promise<ApiResult<void>> {
+  if (!mockStore.platformAdmins.has(mockStore.currentUserId)) {
+    return forumError('OPERATION_FAILED', 'The requested operation could not be completed.');
+  }
+  const forum = mockStore.forums.find(
+    (candidate) => candidate.id === forumId && candidate.archivedAt === null
+  );
+  if (!forum) return forumError('OPERATION_FAILED', 'The requested operation could not be completed.');
+  forum.archivedAt = new Date().toISOString();
+  return { data: undefined, error: null };
+}
+
+export async function promoteForumModerator(
+  forumId: string,
+  userId: string
+): Promise<ApiResult<void>> {
+  if (!mockStore.platformAdmins.has(mockStore.currentUserId)) {
+    return forumError('OPERATION_FAILED', 'The requested operation could not be completed.');
+  }
+  const member = mockStore.forumMembers.find(
+    (candidate) =>
+      candidate.forumId === forumId &&
+      candidate.userId === userId &&
+      candidate.leftAt === null &&
+      candidate.bannedAt === null &&
+      candidate.role !== 'owner'
+  );
+  if (!member) return forumError('OPERATION_FAILED', 'The requested operation could not be completed.');
+  member.role = 'moderator';
+  return { data: undefined, error: null };
+}
+
+export async function joinForum(forumId: string): Promise<ApiResult<void>> {
+  const forum = mockStore.forums.find(
+    (candidate) => candidate.id === forumId && candidate.archivedAt === null
+  );
+  if (!forum) return forumError('OPERATION_FAILED', 'The requested operation could not be completed.');
+  const member = mockStore.forumMembers.find(
+    (candidate) => candidate.forumId === forumId && candidate.userId === mockStore.currentUserId
+  );
+  if (member?.bannedAt) {
+    return forumError('OPERATION_FAILED', 'The requested operation could not be completed.');
+  }
+  if (member && member.leftAt === null) return { data: undefined, error: null };
+  if (member) {
+    member.leftAt = null;
+    member.role = 'member';
+    return { data: undefined, error: null };
+  }
+  mockStore.forumMembers.push({
+    forumId,
+    userId: mockStore.currentUserId,
+    role: 'member',
+    joinedAt: new Date().toISOString(),
+    bannedAt: null,
+    leftAt: null,
+  });
+  return { data: undefined, error: null };
+}
+
+export async function leaveForum(forumId: string): Promise<ApiResult<void>> {
+  const member = mockStore.forumMembers.find(
+    (candidate) =>
+      candidate.forumId === forumId &&
+      candidate.userId === mockStore.currentUserId &&
+      candidate.leftAt === null &&
+      candidate.role !== 'owner'
+  );
+  if (!member) return forumError('OPERATION_FAILED', 'The requested operation could not be completed.');
+  member.leftAt = new Date().toISOString();
+  return { data: undefined, error: null };
+}
+
+export async function listPosts(
+  params: { forumId: string; cursor?: ForumCursor; limit?: number }
+): Promise<ApiResult<Paginated<ForumPost>>> {
+  const limit = forumPageLimit(params.limit);
+  const forum = mockStore.forums.find(
+    (candidate) => candidate.id === params.forumId && candidate.archivedAt === null
+  );
+  if (!forum) return forumError('FORUM_UNAVAILABLE', 'This forum is unavailable.');
+  const rows = sortByCreatedAtDesc(
+    mockStore.forumPosts.filter(
+      (post) =>
+        post.forumId === params.forumId &&
+        post.deletedAt === null &&
+        !isHiddenForumAuthor(post.authorId) &&
+        withinCursor(post, params.cursor)
+    )
+  )
+    .map(mapForumPost)
+    .slice(0, limit + 1);
+  return {
+    data: paginateForumRows(rows, limit, (item) => ({
+      createdAt: item.createdAt,
+      id: item.id,
+    })),
+    error: null,
+  };
+}
+
+export async function getPost(postId: string): Promise<ApiResult<ForumPost>> {
+  const post = findVisiblePost(postId);
+  if (!post) return forumError('NOT_FOUND', 'The requested item could not be found.');
+  return { data: mapForumPost(post), error: null };
+}
+
+export async function createPost(params: {
+  forumId: string;
+  title: string;
+  body: string;
+}): Promise<ApiResult<ForumPost>> {
+  if (
+    !mockRateLimit(
+      `forum_post:${mockStore.currentUserId}:${params.forumId}`,
+      5,
+      60 * 60 * 1000
+    )
+  ) {
+    return forumError('RATE_LIMITED', 'Rate limit exceeded. Please wait before retrying.');
+  }
+  if (
+    params.title.trim().length < 1 ||
+    params.title.trim().length > 120 ||
+    params.body.trim().length < 1 ||
+    params.body.trim().length > 2000
+  ) {
+    return forumError('VALIDATION_ERROR', 'Invalid input provided.');
+  }
+  const forum = mockStore.forums.find(
+    (candidate) => candidate.id === params.forumId && candidate.archivedAt === null
+  );
+  if (!forum || !activeMember(params.forumId)) {
+    return forumError('OPERATION_FAILED', 'The requested operation could not be completed.');
+  }
+  const post: MockForumPost = {
+    id: `forum-post-${mockForumSequence++}`,
+    forumId: params.forumId,
+    authorId: mockStore.currentUserId,
+    title: params.title.trim(),
+    body: params.body.trim(),
+    createdAt: new Date().toISOString(),
+    editedAt: null,
+    deletedAt: null,
+  };
+  mockStore.forumPosts.push(post);
+  return { data: mapForumPost(post), error: null };
+}
+
+export async function listComments(
+  params: { postId: string; cursor?: ForumCursor; limit?: number }
+): Promise<ApiResult<Paginated<ForumComment>>> {
+  const limit = forumPageLimit(params.limit);
+  if (!findVisiblePost(params.postId)) {
+    return forumError('NOT_FOUND', 'The requested item could not be found.');
+  }
+  const rows = sortByCreatedAtDesc(
+    mockStore.forumComments.filter(
+      (comment) =>
+        comment.postId === params.postId &&
+        comment.deletedAt === null &&
+        !isHiddenForumAuthor(comment.authorId) &&
+        withinCursor(comment, params.cursor)
+    )
+  )
+    .map(mapForumComment)
+    .slice(0, limit + 1);
+  return {
+    data: paginateForumRows(rows, limit, (item) => ({
+      createdAt: item.createdAt,
+      id: item.id,
+    })),
+    error: null,
+  };
+}
+
+export async function createComment(params: {
+  postId: string;
+  body: string;
+}): Promise<ApiResult<ForumComment>> {
+  if (!mockRateLimit(`forum_comment:${mockStore.currentUserId}`, 30, 60 * 60 * 1000)) {
+    return forumError('RATE_LIMITED', 'Rate limit exceeded. Please wait before retrying.');
+  }
+  if (params.body.trim().length < 1 || params.body.trim().length > 1000) {
+    return forumError('VALIDATION_ERROR', 'Invalid input provided.');
+  }
+  const post = findVisiblePost(params.postId);
+  if (!post || !activeMember(post.forumId)) {
+    return forumError('OPERATION_FAILED', 'The requested operation could not be completed.');
+  }
+  const comment: MockForumComment = {
+    id: `forum-comment-${mockForumSequence++}`,
+    postId: params.postId,
+    authorId: mockStore.currentUserId,
+    body: params.body.trim(),
+    createdAt: new Date().toISOString(),
+    deletedAt: null,
+  };
+  mockStore.forumComments.push(comment);
+  return { data: mapForumComment(comment), error: null };
+}
+
+export async function deletePost(postId: string): Promise<ApiResult<void>> {
+  const post = mockStore.forumPosts.find(
+    (candidate) => candidate.id === postId && candidate.deletedAt === null
+  );
+  if (!post) return forumError('NOT_FOUND', 'The requested item could not be found.');
+  const allowed =
+    post.authorId === mockStore.currentUserId ||
+    moderatorForumIds().has(post.forumId) ||
+    mockStore.platformAdmins.has(mockStore.currentUserId);
+  if (!allowed) return forumError('OPERATION_FAILED', 'The requested operation could not be completed.');
+  post.deletedAt = new Date().toISOString();
+  return { data: undefined, error: null };
+}
+
+export async function deleteComment(commentId: string): Promise<ApiResult<void>> {
+  const comment = mockStore.forumComments.find(
+    (candidate) => candidate.id === commentId && candidate.deletedAt === null
+  );
+  if (!comment) return forumError('NOT_FOUND', 'The requested item could not be found.');
+  const post = mockStore.forumPosts.find((candidate) => candidate.id === comment.postId);
+  if (!post) return forumError('NOT_FOUND', 'The requested item could not be found.');
+  const allowed =
+    comment.authorId === mockStore.currentUserId ||
+    moderatorForumIds().has(post.forumId) ||
+    mockStore.platformAdmins.has(mockStore.currentUserId);
+  if (!allowed) return forumError('OPERATION_FAILED', 'The requested operation could not be completed.');
+  comment.deletedAt = new Date().toISOString();
+  return { data: undefined, error: null };
+}
+
+export async function reportForumContent(params: {
+  kind: 'post' | 'comment';
+  targetId: string;
+  forumId: string;
+  reason: string;
+}): Promise<ApiResult<string>> {
+  if (!mockRateLimit(`forum_report:${mockStore.currentUserId}`, 10, 60 * 60 * 1000)) {
+    return forumError('RATE_LIMITED', 'Rate limit exceeded. Please wait before retrying.');
+  }
+  if (!activeMember(params.forumId)) {
+    return forumError('OPERATION_FAILED', 'The requested operation could not be completed.');
+  }
+  let snapshot: string | undefined;
+  let authorId: string | undefined;
+  if (params.kind === 'post') {
+    const post = mockStore.forumPosts.find(
+      (candidate) =>
+        candidate.id === params.targetId &&
+        candidate.forumId === params.forumId &&
+        candidate.deletedAt === null
+    );
+    snapshot = post?.body;
+    authorId = post?.authorId;
+  } else {
+    const comment = mockStore.forumComments.find(
+      (candidate) => candidate.id === params.targetId && candidate.deletedAt === null
+    );
+    const post = mockStore.forumPosts.find((candidate) => candidate.id === comment?.postId);
+    if (post?.forumId === params.forumId && post.deletedAt === null) {
+      snapshot = comment?.body;
+      authorId = comment?.authorId;
+    }
+  }
+  if (!snapshot || !authorId || isHiddenForumAuthor(authorId)) {
+    return forumError('NOT_FOUND', 'The requested item could not be found.');
+  }
+  const report: ForumReport = {
+    id: `forum-report-${mockForumSequence++}`,
+    kind: params.kind,
+    targetId: params.targetId,
+    forumId: params.forumId,
+    textSnapshot: snapshot,
+    authorIdSnapshot: authorId,
+    reason: params.reason,
+    status: 'open',
+    createdAt: new Date().toISOString(),
+    reviewedBy: null,
+    reviewedAt: null,
+  };
+  mockStore.forumReports.push(report);
+  return { data: report.id, error: null };
+}
+
+export async function resolveReport(
+  reportId: string,
+  status: 'actioned' | 'dismissed'
+): Promise<ApiResult<void>> {
+  const report = mockStore.forumReports.find(
+    (candidate) => candidate.id === reportId && candidate.status === 'open'
+  );
+  if (!report) return forumError('OPERATION_FAILED', 'The requested operation could not be completed.');
+  const allowed =
+    mockStore.platformAdmins.has(mockStore.currentUserId) ||
+    moderatorForumIds().has(report.forumId);
+  if (!allowed) return forumError('OPERATION_FAILED', 'The requested operation could not be completed.');
+  report.status = status;
+  report.reviewedBy = mockStore.currentUserId;
+  report.reviewedAt = new Date().toISOString();
+  return { data: undefined, error: null };
+}
+
+export async function banForumMember(
+  forumId: string,
+  userId: string
+): Promise<ApiResult<void>> {
+  if (!moderatorForumIds().has(forumId)) {
+    return forumError('OPERATION_FAILED', 'The requested operation could not be completed.');
+  }
+  if (
+    userId === mockStore.currentUserId ||
+    mockStore.platformAdmins.has(userId)
+  ) {
+    return forumError('OPERATION_FAILED', 'The requested operation could not be completed.');
+  }
+  const member = mockStore.forumMembers.find(
+    (candidate) =>
+      candidate.forumId === forumId &&
+      candidate.userId === userId &&
+      candidate.role !== 'owner' &&
+      candidate.bannedAt === null
+  );
+  if (!member) return forumError('OPERATION_FAILED', 'The requested operation could not be completed.');
+  member.bannedAt = new Date().toISOString();
+  return { data: undefined, error: null };
+}
+
+export async function unbanForumMember(
+  forumId: string,
+  userId: string
+): Promise<ApiResult<void>> {
+  if (!moderatorForumIds().has(forumId)) {
+    return forumError('OPERATION_FAILED', 'The requested operation could not be completed.');
+  }
+  const member = mockStore.forumMembers.find(
+    (candidate) =>
+      candidate.forumId === forumId &&
+      candidate.userId === userId &&
+      candidate.bannedAt !== null
+  );
+  if (!member) return forumError('OPERATION_FAILED', 'The requested operation could not be completed.');
+  member.bannedAt = null;
+  return { data: undefined, error: null };
+}
+
 // ---------------------------------------------------------------------------
 // Compile-time surface parity guard.
 // If api.mock.ts is missing any export from api.ts, TypeScript will error here.
@@ -896,6 +1556,25 @@ const _mockSurface = {
   regenerateInviteCode,
   resolveInvite,
   redeemInvite,
+  getForumPreview,
+  listForums,
+  getForum,
+  createForum,
+  archiveForum,
+  promoteForumModerator,
+  joinForum,
+  leaveForum,
+  listPosts,
+  getPost,
+  createPost,
+  listComments,
+  createComment,
+  deletePost,
+  deleteComment,
+  reportForumContent,
+  resolveReport,
+  banForumMember,
+  unbanForumMember,
 } satisfies typeof RealApi;
 
 void _mockSurface;

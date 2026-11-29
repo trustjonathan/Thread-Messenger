@@ -1,7 +1,17 @@
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from '@playwright/test';
 
-const publicRoutes = ['/', '/whats-new', '/credits', '/help', '/privacy', '/terms', '/contact'];
+const publicRoutes = [
+  '/',
+  '/whats-new',
+  '/credits',
+  '/help',
+  '/privacy',
+  '/terms',
+  '/contact',
+  '/forums',
+  '/f/development',
+];
 
 async function expectNoViolations(page: import('@playwright/test').Page): Promise<void> {
   const results = await new AxeBuilder({ page })

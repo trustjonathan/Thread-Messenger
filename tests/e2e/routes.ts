@@ -16,6 +16,8 @@ export const ROUTES = {
   ai: '/ai',
   whatsNew: '/whats-new',
   credits: '/credits',
+  forums: '/forums',
+  forum: (slug: string) => `/f/${slug}`,
   privacy: '/privacy',
   terms: '/terms',
 } as const;
@@ -153,6 +155,38 @@ export const SELECTORS = {
     askButton: (page: Page) => page.getByRole('button', { name: 'Ask AI' }),
     closeSheetButton: (page: Page) =>
       page.getByRole('button', { name: 'Close AI assistant' }),
+  },
+
+  forums: {
+    heading: (page: Page) =>
+      page.getByRole('heading', { name: 'Browse forums', level: 1 }),
+    forumLink: (page: Page, name: string | RegExp) =>
+      page.getByRole('link', { name }),
+  },
+
+  forum: {
+    heading: (page: Page, name: string) =>
+      page.getByRole('heading', { name, level: 1 }),
+    signInToJoin: (page: Page) =>
+      page.getByRole('button', { name: 'Sign in with Google to join' }),
+    unavailable: (page: Page) =>
+      page.getByRole('heading', { name: 'Forum unavailable', level: 1 }),
+    browseForums: (page: Page) =>
+      page.getByRole('link', { name: 'Browse forums' }).first(),
+    joinButton: (page: Page) =>
+      page.getByRole('button', { name: 'Join forum' }),
+    leaveButton: (page: Page) =>
+      page.getByRole('button', { name: 'Leave forum' }),
+    postTitle: (page: Page) =>
+      page.getByRole('textbox', { name: 'Post title' }),
+    postBody: (page: Page) =>
+      page.getByRole('textbox', { name: 'Post body' }),
+    postSubmit: (page: Page) =>
+      page.getByRole('button', { name: 'Post', exact: true }),
+    postsRegion: (page: Page) =>
+      page.getByRole('region', { name: 'Posts' }),
+    shareButton: (page: Page) =>
+      page.getByRole('button', { name: 'Share' }),
   },
 
   settings: {

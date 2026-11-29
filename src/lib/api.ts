@@ -29,6 +29,12 @@ import type {
   AiChatTurn,
   AiChatResponse,
   ResolvedInvite,
+  ForumPreview,
+  ForumSummary,
+  ForumCursor,
+  ForumPost,
+  ForumComment,
+  Paginated,
 } from '../types/api';
 
 /** A conversation member's receipt timestamps, delivered over realtime. */
@@ -160,6 +166,20 @@ export function mapError(err: unknown): ApiError {
     return {
       code: 'OPERATION_FAILED',
       message: 'The requested operation could not be completed.',
+      details: err,
+    };
+  }
+  if (msg.includes('FORUM_UNAVAILABLE')) {
+    return {
+      code: 'FORUM_UNAVAILABLE',
+      message: 'This forum is unavailable.',
+      details: err,
+    };
+  }
+  if (msg.includes('NOT_FOUND')) {
+    return {
+      code: 'NOT_FOUND',
+      message: 'The requested item could not be found.',
       details: err,
     };
   }
@@ -1933,6 +1953,423 @@ export async function redeemInvite(
       return { data: null, error: { code: 'INVALID_INVITE', message: 'This invite link is invalid or has expired.' } };
     }
     return { data, error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Forums: database + contract only. No UI is wired to these functions yet.   */
+/* -------------------------------------------------------------------------- */
+
+type ForumSummaryRow = Database['public']['Functions']['list_forums']['Returns'][number];
+type ForumPostRow = Database['public']['Functions']['list_posts']['Returns'][number];
+type ForumCommentRow = Database['public']['Functions']['list_comments']['Returns'][number];
+
+function forumPageLimit(limit?: number): number {
+  return Math.min(Math.max(limit ?? 20, 1), 20);
+}
+
+function paginateForumRows<T>(
+  rows: T[],
+  limit: number,
+  cursorOf: (item: T) => ForumCursor
+): Paginated<T> {
+  const hasMore = rows.length > limit;
+  const items = rows.slice(0, limit);
+  const last = items[items.length - 1];
+  return {
+    items,
+    nextCursor: hasMore && last ? cursorOf(last) : null,
+    hasMore,
+  };
+}
+
+function mapForumSummary(row: ForumSummaryRow): ForumSummary {
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    description: row.description,
+    createdAt: row.created_at,
+    memberCount: Number(row.member_count),
+    isMember: Boolean(row.is_member),
+  };
+}
+
+function mapForumPost(row: ForumPostRow): ForumPost {
+  return {
+    id: row.id,
+    forumId: row.forum_id,
+    authorId: row.author_id,
+    title: row.title,
+    body: row.body,
+    createdAt: row.created_at,
+    editedAt: row.edited_at,
+    deletedAt: row.deleted_at,
+    commentCount: Number(row.comment_count),
+  };
+}
+
+function mapForumComment(row: ForumCommentRow): ForumComment {
+  return {
+    id: row.id,
+    postId: row.post_id,
+    authorId: row.author_id,
+    body: row.body,
+    createdAt: row.created_at,
+    deletedAt: row.deleted_at,
+  };
+}
+
+/** Signed-out preview: exactly four fields, no ids, posts, or member lists. */
+export async function getForumPreview(
+  slug: string,
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<ForumPreview>> {
+  try {
+    const { data, error } = await client.rpc('get_forum_preview', { p_slug: slug });
+    if (error) return { data: null, error: mapError(error) };
+    const row = data?.[0];
+    if (!row) {
+      return {
+        data: null,
+        error: { code: 'FORUM_UNAVAILABLE', message: 'This forum is unavailable.' },
+      };
+    }
+    return {
+      data: {
+        name: row.name,
+        slug: row.slug,
+        description: row.description,
+        memberCount: Number(row.member_count),
+      },
+      error: null,
+    };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+export async function listForums(
+  params: { cursor?: ForumCursor; limit?: number } = {},
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<Paginated<ForumSummary>>> {
+  try {
+    const limit = forumPageLimit(params.limit);
+    const { data, error } = await client.rpc('list_forums', {
+      p_cursor_created_at: params.cursor?.createdAt,
+      p_cursor_id: params.cursor?.id,
+      p_limit: limit,
+    });
+    if (error) return { data: null, error: mapError(error) };
+    const rows = (data ?? []).map(mapForumSummary);
+    return {
+      data: paginateForumRows(rows, limit, (item) => ({
+        createdAt: item.createdAt,
+        id: item.id,
+      })),
+      error: null,
+    };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+export async function getForum(
+  slug: string,
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<ForumSummary>> {
+  try {
+    const { data, error } = await client.rpc('get_forum', { p_slug: slug });
+    if (error) return { data: null, error: mapError(error) };
+    const row = data?.[0];
+    if (!row) {
+      return {
+        data: null,
+        error: { code: 'FORUM_UNAVAILABLE', message: 'This forum is unavailable.' },
+      };
+    }
+    return { data: mapForumSummary(row), error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+export async function createForum(
+  params: { slug: string; name: string; description: string },
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<string>> {
+  try {
+    const { data, error } = await client.rpc('create_forum', {
+      p_slug: params.slug,
+      p_name: params.name,
+      p_description: params.description,
+    });
+    if (error) return { data: null, error: mapError(error) };
+    return { data, error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+export async function archiveForum(
+  forumId: string,
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<void>> {
+  try {
+    const { error } = await client.rpc('archive_forum', { p_forum_id: forumId });
+    if (error) return { data: null, error: mapError(error) };
+    return { data: undefined, error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+export async function promoteForumModerator(
+  forumId: string,
+  userId: string,
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<void>> {
+  try {
+    const { error } = await client.rpc('promote_forum_moderator', {
+      p_forum_id: forumId,
+      p_user_id: userId,
+    });
+    if (error) return { data: null, error: mapError(error) };
+    return { data: undefined, error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+export async function joinForum(
+  forumId: string,
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<void>> {
+  try {
+    const { error } = await client.rpc('join_forum', { p_forum_id: forumId });
+    if (error) return { data: null, error: mapError(error) };
+    return { data: undefined, error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+export async function leaveForum(
+  forumId: string,
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<void>> {
+  try {
+    const { error } = await client.rpc('leave_forum', { p_forum_id: forumId });
+    if (error) return { data: null, error: mapError(error) };
+    return { data: undefined, error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+export async function listPosts(
+  params: { forumId: string; cursor?: ForumCursor; limit?: number },
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<Paginated<ForumPost>>> {
+  try {
+    const limit = forumPageLimit(params.limit);
+    const { data, error } = await client.rpc('list_posts', {
+      p_forum_id: params.forumId,
+      p_cursor_created_at: params.cursor?.createdAt,
+      p_cursor_id: params.cursor?.id,
+      p_limit: limit,
+    });
+    if (error) return { data: null, error: mapError(error) };
+    const rows = (data ?? []).map(mapForumPost);
+    return {
+      data: paginateForumRows(rows, limit, (item) => ({
+        createdAt: item.createdAt,
+        id: item.id,
+      })),
+      error: null,
+    };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+export async function getPost(
+  postId: string,
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<ForumPost>> {
+  try {
+    const { data, error } = await client.rpc('get_post', { p_post_id: postId });
+    if (error) return { data: null, error: mapError(error) };
+    const row = data?.[0];
+    if (!row) {
+      return { data: null, error: { code: 'NOT_FOUND', message: 'The requested item could not be found.' } };
+    }
+    return { data: mapForumPost(row), error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+export async function createPost(
+  params: { forumId: string; title: string; body: string },
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<ForumPost>> {
+  try {
+    const { data, error } = await client.rpc('create_post', {
+      p_forum_id: params.forumId,
+      p_title: params.title,
+      p_body: params.body,
+    });
+    if (error) return { data: null, error: mapError(error) };
+    const row = data?.[0];
+    if (!row) {
+      return { data: null, error: { code: 'OPERATION_FAILED', message: 'The requested operation could not be completed.' } };
+    }
+    return { data: mapForumPost(row), error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+export async function listComments(
+  params: { postId: string; cursor?: ForumCursor; limit?: number },
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<Paginated<ForumComment>>> {
+  try {
+    const limit = forumPageLimit(params.limit);
+    const { data, error } = await client.rpc('list_comments', {
+      p_post_id: params.postId,
+      p_cursor_created_at: params.cursor?.createdAt,
+      p_cursor_id: params.cursor?.id,
+      p_limit: limit,
+    });
+    if (error) return { data: null, error: mapError(error) };
+    const rows = (data ?? []).map(mapForumComment);
+    return {
+      data: paginateForumRows(rows, limit, (item) => ({
+        createdAt: item.createdAt,
+        id: item.id,
+      })),
+      error: null,
+    };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+export async function createComment(
+  params: { postId: string; body: string },
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<ForumComment>> {
+  try {
+    const { data, error } = await client.rpc('create_comment', {
+      p_post_id: params.postId,
+      p_body: params.body,
+    });
+    if (error) return { data: null, error: mapError(error) };
+    const row = data?.[0];
+    if (!row) {
+      return { data: null, error: { code: 'OPERATION_FAILED', message: 'The requested operation could not be completed.' } };
+    }
+    return { data: mapForumComment(row), error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+export async function deletePost(
+  postId: string,
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<void>> {
+  try {
+    const { error } = await client.rpc('delete_post', { p_post_id: postId });
+    if (error) return { data: null, error: mapError(error) };
+    return { data: undefined, error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+export async function deleteComment(
+  commentId: string,
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<void>> {
+  try {
+    const { error } = await client.rpc('delete_comment', { p_comment_id: commentId });
+    if (error) return { data: null, error: mapError(error) };
+    return { data: undefined, error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+/** Forum reports use the overloaded report_content RPC and store an immutable snapshot. */
+export async function reportForumContent(
+  params: { kind: 'post' | 'comment'; targetId: string; forumId: string; reason: string },
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<string>> {
+  try {
+    const { data, error } = await client.rpc('report_content', {
+      p_kind: params.kind,
+      p_target_id: params.targetId,
+      p_forum_id: params.forumId,
+      p_reason: params.reason,
+    });
+    if (error) return { data: null, error: mapError(error) };
+    return { data, error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+export async function resolveReport(
+  reportId: string,
+  status: 'actioned' | 'dismissed',
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<void>> {
+  try {
+    const { error } = await client.rpc('resolve_report', {
+      p_report_id: reportId,
+      p_status: status,
+    });
+    if (error) return { data: null, error: mapError(error) };
+    return { data: undefined, error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+export async function banForumMember(
+  forumId: string,
+  userId: string,
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<void>> {
+  try {
+    const { error } = await client.rpc('ban_forum_member', {
+      p_forum_id: forumId,
+      p_user_id: userId,
+    });
+    if (error) return { data: null, error: mapError(error) };
+    return { data: undefined, error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+export async function unbanForumMember(
+  forumId: string,
+  userId: string,
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<void>> {
+  try {
+    const { error } = await client.rpc('unban_forum_member', {
+      p_forum_id: forumId,
+      p_user_id: userId,
+    });
+    if (error) return { data: null, error: mapError(error) };
+    return { data: undefined, error: null };
   } catch (err) {
     return { data: null, error: mapError(err) };
   }

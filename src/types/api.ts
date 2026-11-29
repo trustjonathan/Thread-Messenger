@@ -11,7 +11,8 @@ export type ApiErrorCode =
   | 'UNKNOWN_ERROR'
   | 'GROUP_FULL'
   | 'NOT_ALLOWED'
-  | 'INVALID_INVITE';
+  | 'INVALID_INVITE'
+  | 'FORUM_UNAVAILABLE';
 
 export interface ApiError {
   code: ApiErrorCode;
@@ -108,5 +109,69 @@ export interface ResolvedInvite {
   username: string;
   displayName: string;
   avatarSeed?: string | null;
+}
+
+/** The only forum payload visible to a signed-out caller. */
+export interface ForumPreview {
+  name: string;
+  slug: string;
+  description: string;
+  memberCount: number;
+}
+
+export interface ForumSummary {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  createdAt: string;
+  memberCount: number;
+  isMember: boolean;
+}
+
+export interface ForumCursor {
+  createdAt: string;
+  id: string;
+}
+
+export interface ForumPost {
+  id: string;
+  forumId: string;
+  authorId: string;
+  title: string;
+  body: string;
+  createdAt: string;
+  editedAt: string | null;
+  deletedAt: string | null;
+  commentCount: number;
+}
+
+export interface ForumComment {
+  id: string;
+  postId: string;
+  authorId: string;
+  body: string;
+  createdAt: string;
+  deletedAt: string | null;
+}
+
+export interface ForumReport {
+  id: string;
+  kind: 'post' | 'comment';
+  targetId: string;
+  forumId: string;
+  textSnapshot: string;
+  authorIdSnapshot: string;
+  reason: string;
+  status: 'open' | 'actioned' | 'dismissed';
+  createdAt: string;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+}
+
+export interface Paginated<T> {
+  items: T[];
+  nextCursor: ForumCursor | null;
+  hasMore: boolean;
 }
 

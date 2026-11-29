@@ -1,0 +1,967 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import {
+  AlertCircle,
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  MessageCircle,
+  RefreshCw,
+  Share2,
+  Trash2,
+  Users,
+} from 'lucide-react';
+import {
+  clearPendingForumSlug,
+  setPendingForumSlug,
+} from '@/lib/forumStorage';
+import { copyTextToClipboard } from '@/lib/clipboard';
+import {
+  createComment,
+  createPost,
+  deleteComment,
+  deletePost,
+  getForum,
+  getForumPreview,
+  joinForum,
+  leaveForum,
+  listComments,
+  listPosts,
+  reportForumContent,
+  signInWithGoogle,
+} from '@/lib/apiClient';
+import type { ApiError, CurrentUser, ForumComment, ForumCursor, ForumPost, ForumPreview, ForumSummary, Paginated } from '@/types/api';
+
+const POST_LIMIT = 10;
+const COMMENT_LIMIT = 10;
+const TITLE_LIMIT = 120;
+const POST_LIMIT_BYTES = 2000;
+const COMMENT_LIMIT_BYTES = 1000;
+
+const primaryButton =
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-thread-accent px-4 font-semibold text-thread-bubble-mine-text shadow-thread transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-thread-accent-2 focus-visible:ring-offset-2 focus-visible:ring-offset-thread-bg disabled:cursor-not-allowed disabled:opacity-60';
+const secondaryButton =
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-thread-border bg-thread-surface px-4 font-semibold text-thread-text transition hover:bg-thread-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-thread-accent-2 focus-visible:ring-offset-2 focus-visible:ring-offset-thread-bg disabled:cursor-not-allowed disabled:opacity-60';
+const fieldClass =
+  'w-full rounded-xl border border-thread-border bg-thread-surface px-3 py-2.5 text-sm text-thread-text placeholder:text-thread-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-thread-accent-2 disabled:opacity-60';
+
+interface ForumPageProps {
+  user: CurrentUser | null;
+  authLoading: boolean;
+}
+
+interface CommentThread {
+  items: ForumComment[];
+  nextCursor: ForumCursor | null;
+  hasMore: boolean;
+  loading: boolean;
+  loaded: boolean;
+  error: string | null;
+}
+
+const EMPTY_COMMENT_THREAD: CommentThread = {
+  items: [],
+  nextCursor: null,
+  hasMore: false,
+  loading: false,
+  loaded: false,
+  error: null,
+};
+
+interface ReportTarget {
+  kind: 'post' | 'comment';
+  targetId: string;
+  forumId: string;
+}
+
+interface DeleteTarget {
+  kind: 'post' | 'comment';
+  id: string;
+}
+
+function actionErrorMessage(error: ApiError | null): string {
+  switch (error?.code) {
+    case 'RATE_LIMITED':
+      return 'Too many requests. Try again in a moment.';
+    case 'VALIDATION_ERROR':
+      return 'Check your input and try again.';
+    case 'NETWORK_ERROR':
+      return 'Connection lost. Try again.';
+    default:
+      return 'That action could not be completed.';
+  }
+}
+
+function formatWhen(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return 'Recently';
+  return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+function authorLabel(authorId: string, currentUserId: string): string {
+  return authorId === currentUserId ? 'You' : 'Thread member';
+}
+
+function SkipLink() {
+  return (
+    <a
+      href="#main-content"
+      className="sr-only fixed left-3 top-3 z-[100] rounded-lg bg-thread-surface px-4 py-3 font-semibold text-thread-text focus:not-sr-only focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-thread-accent-2"
+    >
+      Skip to main content
+    </a>
+  );
+}
+
+function ForumUnavailable() {
+  return (
+    <>
+      <SkipLink />
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex min-h-screen items-center justify-center overflow-x-hidden bg-thread-bg px-4 py-10 text-thread-text"
+      >
+        <div className="thread-card w-full max-w-md animate-thread-in p-6 text-center sm:p-8">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-thread-soft text-thread-muted">
+            <AlertCircle className="h-6 w-6" aria-hidden="true" />
+          </div>
+          <h1 className="text-balance text-xl font-bold">Forum unavailable</h1>
+          <p className="mt-2 text-sm leading-6 text-thread-muted">
+            This forum cannot be shown right now.
+          </p>
+          <Link to="/forums" className={`${primaryButton} mt-6 w-full`}>
+            Browse forums
+          </Link>
+        </div>
+      </main>
+    </>
+  );
+}
+
+function LoadingState() {
+  return (
+    <>
+      <SkipLink />
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex min-h-screen items-center justify-center overflow-x-hidden bg-thread-bg px-4 text-thread-text"
+      >
+        <div className="flex flex-col items-center gap-3">
+          <RefreshCw className="h-6 w-6 animate-spin text-thread-accent" aria-hidden="true" />
+          <p className="text-sm text-thread-muted">Opening forum…</p>
+        </div>
+      </main>
+    </>
+  );
+}
+
+export default function ForumPage({ user, authLoading }: ForumPageProps) {
+  const { slug } = useParams<{ slug: string }>();
+  const navigate = useNavigate();
+  const loadIdRef = useRef(0);
+  const shareTextRef = useRef<HTMLParagraphElement | null>(null);
+
+  const [preview, setPreview] = useState<ForumPreview | null>(null);
+  const [forum, setForum] = useState<ForumSummary | null>(null);
+  const [posts, setPosts] = useState<Paginated<ForumPost> | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const [newTitle, setNewTitle] = useState('');
+  const [newBody, setNewBody] = useState('');
+  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [commentThreads, setCommentThreads] = useState<Record<string, CommentThread>>({});
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
+  const [reportReason, setReportReason] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+
+  const signedIn = Boolean(user?.usernameSet);
+
+  useEffect(() => {
+    if (authLoading) return;
+    if (user && !user.usernameSet && slug) {
+      setPendingForumSlug(slug);
+      navigate('/choose-username', { replace: true });
+    }
+  }, [authLoading, user, slug, navigate]);
+
+  const loadForum = useCallback(async () => {
+    const loadId = ++loadIdRef.current;
+    setLoading(true);
+    setUnavailable(false);
+    setActionError(null);
+    setNotice(null);
+    setPreview(null);
+    setForum(null);
+    setPosts(null);
+
+    if (authLoading || (user && !user.usernameSet)) return;
+
+    if (!slug) {
+      setUnavailable(true);
+      setLoading(false);
+      return;
+    }
+
+    try {
+      if (!user) {
+        const res = await getForumPreview(slug);
+        if (loadId !== loadIdRef.current) return;
+        if (res.error || !res.data) {
+          setUnavailable(true);
+        } else {
+          setPreview(res.data);
+        }
+        return;
+      }
+
+      const forumRes = await getForum(slug);
+      clearPendingForumSlug();
+      if (loadId !== loadIdRef.current) return;
+
+      if (forumRes.error || !forumRes.data) {
+        setUnavailable(true);
+        return;
+      }
+
+      setForum(forumRes.data);
+
+      const postsRes = await listPosts({ forumId: forumRes.data.id, limit: POST_LIMIT });
+      if (loadId !== loadIdRef.current) return;
+
+      if (postsRes.error || !postsRes.data) {
+        setActionError('The conversation could not be loaded. Try again.');
+      } else {
+        setPosts(postsRes.data);
+      }
+    } catch {
+      if (loadId === loadIdRef.current) {
+        setUnavailable(true);
+      }
+    } finally {
+      if (loadId === loadIdRef.current) setLoading(false);
+    }
+  }, [authLoading, slug, user]);
+
+  useEffect(() => {
+    void loadForum();
+    return () => {
+      loadIdRef.current += 1;
+    };
+  }, [loadForum]);
+
+  const loadComments = useCallback(async (postId: string, cursor?: ForumCursor) => {
+    setCommentThreads((current) => ({
+      ...current,
+      [postId]: {
+        ...(current[postId] ?? EMPTY_COMMENT_THREAD),
+        loading: true,
+        error: null,
+      },
+    }));
+
+    const res = await listComments({ postId, cursor, limit: COMMENT_LIMIT });
+    if (!res.data || res.error) {
+      setCommentThreads((current) => ({
+        ...current,
+        [postId]: {
+          ...(current[postId] ?? EMPTY_COMMENT_THREAD),
+          loading: false,
+          error: 'Comments could not be loaded. Try again.',
+        },
+      }));
+      return;
+    }
+
+    setCommentThreads((current) => {
+      const existing = current[postId] ?? EMPTY_COMMENT_THREAD;
+      return {
+        ...current,
+        [postId]: {
+          items: cursor ? [...existing.items, ...res.data!.items] : res.data!.items,
+          nextCursor: res.data!.nextCursor,
+          hasMore: res.data!.hasMore,
+          loading: false,
+          loaded: true,
+          error: null,
+        },
+      };
+    });
+  }, []);
+
+  const toggleComments = useCallback(
+    (postId: string) => {
+      const isOpen = Boolean(expanded[postId]);
+      setExpanded((current) => ({ ...current, [postId]: !isOpen }));
+      const thread = commentThreads[postId] ?? EMPTY_COMMENT_THREAD;
+      if (!isOpen && !thread.loaded && !thread.loading) {
+        void loadComments(postId);
+      }
+    },
+    [commentThreads, expanded, loadComments]
+  );
+
+  const handleSignIn = async () => {
+    if (!slug) return;
+    setPendingForumSlug(slug);
+    setBusy(true);
+    try {
+      await signInWithGoogle();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleMembership = async () => {
+    if (!forum || busy) return;
+    setBusy(true);
+    setActionError(null);
+    setNotice(null);
+
+    const res = forum.isMember ? await leaveForum(forum.id) : await joinForum(forum.id);
+    if (res.error) {
+      setActionError(actionErrorMessage(res.error));
+    } else {
+      setForum((current) =>
+        current
+          ? {
+              ...current,
+              isMember: !current.isMember,
+              memberCount: Math.max(0, current.memberCount + (current.isMember ? -1 : 1)),
+            }
+          : current
+      );
+      setNotice(forum.isMember ? 'You left the forum.' : 'You joined the forum.');
+    }
+    setBusy(false);
+  };
+
+  const handleCreatePost = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!forum || busy) return;
+
+    const title = newTitle.trim();
+    const body = newBody.trim();
+    if (!title || !body) return;
+
+    setBusy(true);
+    setActionError(null);
+    setNotice(null);
+
+    const res = await createPost({ forumId: forum.id, title, body });
+    if (!res.data || res.error) {
+      setActionError(actionErrorMessage(res.error));
+    } else {
+      setPosts((current) =>
+        current ? { ...current, items: [res.data!, ...current.items] } : current
+      );
+      setNewTitle('');
+      setNewBody('');
+      setNotice('Your post was added.');
+    }
+    setBusy(false);
+  };
+
+  const handleCreateComment = async (event: FormEvent<HTMLFormElement>, postId: string) => {
+    event.preventDefault();
+    if (busy) return;
+
+    const body = (commentDrafts[postId] ?? '').trim();
+    if (!body) return;
+
+    setBusy(true);
+    setActionError(null);
+    setNotice(null);
+
+    const res = await createComment({ postId, body });
+    if (!res.data || res.error) {
+      setActionError(actionErrorMessage(res.error));
+    } else {
+      setCommentThreads((current) => {
+        const existing = current[postId] ?? EMPTY_COMMENT_THREAD;
+        return {
+          ...current,
+          [postId]: { ...existing, items: [...existing.items, res.data!] },
+        };
+      });
+      setPosts((current) =>
+        current
+          ? {
+              ...current,
+              items: current.items.map((post) =>
+                post.id === postId ? { ...post, commentCount: post.commentCount + 1 } : post
+              ),
+            }
+          : current
+      );
+      setCommentDrafts((current) => ({ ...current, [postId]: '' }));
+      setNotice('Your comment was added.');
+    }
+    setBusy(false);
+  };
+
+  const handleLoadMorePosts = async () => {
+    if (!forum || !posts?.nextCursor || busy) return;
+    setBusy(true);
+    setActionError(null);
+
+    const res = await listPosts({ forumId: forum.id, cursor: posts.nextCursor, limit: POST_LIMIT });
+    if (!res.data || res.error) {
+      setActionError(actionErrorMessage(res.error));
+    } else {
+      setPosts((current) =>
+        current
+          ? {
+              items: [...current.items, ...res.data!.items],
+              nextCursor: res.data!.nextCursor,
+              hasMore: res.data!.hasMore,
+            }
+          : current
+      );
+    }
+    setBusy(false);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || busy) return;
+    setBusy(true);
+    setActionError(null);
+    setNotice(null);
+
+    const res =
+      deleteTarget.kind === 'post'
+        ? await deletePost(deleteTarget.id)
+        : await deleteComment(deleteTarget.id);
+
+    if (res.error) {
+      setActionError(actionErrorMessage(res.error));
+    } else if (deleteTarget.kind === 'post') {
+      setPosts((current) =>
+        current
+          ? { ...current, items: current.items.filter((post) => post.id !== deleteTarget.id) }
+          : current
+      );
+      setNotice('Your post was removed.');
+    } else {
+      setCommentThreads((current) => {
+        const entries = Object.entries(current);
+        const next: Record<string, CommentThread> = {};
+        for (const [postId, thread] of entries) {
+          next[postId] = {
+            ...thread,
+            items: thread.items.filter((comment) => comment.id !== deleteTarget.id),
+          };
+        }
+        return next;
+      });
+      setPosts((current) =>
+        current
+          ? {
+              ...current,
+              items: current.items.map((post) =>
+                commentThreads[post.id]?.items.some((comment) => comment.id === deleteTarget.id)
+                  ? { ...post, commentCount: Math.max(0, post.commentCount - 1) }
+                  : post
+              ),
+            }
+          : current
+      );
+      setNotice('Your comment was removed.');
+    }
+    setDeleteTarget(null);
+    setBusy(false);
+  };
+
+  const handleReport = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!reportTarget || busy) return;
+
+    const reason = reportReason.trim();
+    if (!reason) return;
+
+    setBusy(true);
+    setActionError(null);
+    setNotice(null);
+
+    const res = await reportForumContent({
+      kind: reportTarget.kind,
+      targetId: reportTarget.targetId,
+      forumId: reportTarget.forumId,
+      reason,
+    });
+
+    if (!res.data || res.error) {
+      setActionError(actionErrorMessage(res.error));
+    } else {
+      setReportTarget(null);
+      setReportReason('');
+      setNotice('Thanks. Your report was submitted.');
+    }
+    setBusy(false);
+  };
+
+  const shareMessage = useMemo(() => {
+    if (!forum) return '';
+    const link =
+      typeof window === 'undefined'
+        ? `/f/${forum.slug}`
+        : `${window.location.origin}/f/${forum.slug}`;
+    return `Join the ${forum.name} forum on Thread: ${link}`;
+  }, [forum]);
+
+  const handleShare = async () => {
+    setActionError(null);
+    setNotice(null);
+    const result = await copyTextToClipboard(shareMessage, shareTextRef.current);
+    setNotice(
+      result.success
+        ? 'Invite message copied.'
+        : 'Select the invite message to copy it.'
+    );
+  };
+
+  if (authLoading || (user && !user.usernameSet)) return <LoadingState />;
+  if (unavailable) return <ForumUnavailable />;
+  if (loading) return <LoadingState />;
+
+  if (!signedIn && preview) {
+    return (
+      <>
+        <SkipLink />
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="min-h-screen overflow-x-hidden bg-thread-bg px-4 py-10 text-thread-text"
+        >
+          <div className="mx-auto w-full max-w-xl animate-thread-in space-y-6">
+          <Link
+            to="/forums"
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold text-thread-muted hover:text-thread-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-thread-accent-2"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            Browse forums
+          </Link>
+
+          <section className="thread-card space-y-5 p-6 sm:p-8" aria-labelledby="forum-preview-title">
+            <div className="space-y-2 text-center">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-thread-gradient text-lg font-bold text-thread-bubble-mine-text shadow-thread-glow">
+                T
+              </div>
+              <h1 id="forum-preview-title" className="text-2xl font-bold tracking-tight">
+                {preview.name}
+              </h1>
+              <p className="font-mono text-sm text-thread-muted">/{preview.slug}</p>
+            </div>
+
+            <p className="text-center text-sm leading-6 text-thread-text">{preview.description}</p>
+
+            <p className="flex items-center justify-center gap-2 text-sm text-thread-muted">
+              <Users className="h-4 w-4" aria-hidden="true" />
+              {preview.memberCount} {preview.memberCount === 1 ? 'member' : 'members'}
+            </p>
+
+            <button
+              type="button"
+              onClick={handleSignIn}
+              disabled={busy}
+              className={`${primaryButton} w-full`}
+            >
+              {busy ? (
+                <>
+                  <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  Signing in…
+                </>
+              ) : (
+                'Sign in with Google to join'
+              )}
+            </button>
+          </section>
+          </div>
+        </main>
+      </>
+    );
+  }
+
+  if (!signedIn || !forum) return <ForumUnavailable />;
+
+  const currentUserId = user?.id ?? '';
+
+  return (
+    <>
+      <SkipLink />
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="min-h-screen overflow-x-hidden bg-thread-bg px-4 py-6 text-thread-text sm:py-10"
+      >
+        <div className="mx-auto w-full max-w-3xl space-y-6 animate-thread-in">
+        <Link
+          to="/forums"
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold text-thread-muted hover:text-thread-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-thread-accent-2"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Browse forums
+        </Link>
+
+        <header className="thread-card flex flex-col gap-5 p-5 sm:flex-row sm:items-start sm:justify-between sm:p-6">
+          <div className="min-w-0 space-y-2">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-thread-gradient font-bold text-thread-bubble-mine-text shadow-thread-glow">
+                {forum.name.slice(0, 1).toUpperCase()}
+              </div>
+              <div className="min-w-0">
+                <h1 className="truncate text-2xl font-bold tracking-tight">{forum.name}</h1>
+                <p className="font-mono text-xs text-thread-muted">/{forum.slug}</p>
+              </div>
+            </div>
+            <p className="text-sm leading-6 text-thread-muted">{forum.description}</p>
+            <p className="flex items-center gap-2 text-xs text-thread-muted">
+              <Users className="h-4 w-4" aria-hidden="true" />
+              {forum.memberCount} {forum.memberCount === 1 ? 'member' : 'members'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={handleShare} className={secondaryButton}>
+              <Share2 className="h-4 w-4" aria-hidden="true" />
+              Share
+            </button>
+            <button
+              type="button"
+              onClick={handleMembership}
+              disabled={busy}
+              className={forum.isMember ? secondaryButton : primaryButton}
+            >
+              {forum.isMember ? 'Leave forum' : 'Join forum'}
+            </button>
+          </div>
+        </header>
+
+        <p
+          ref={shareTextRef}
+          className="break-words rounded-xl border border-thread-border bg-thread-surface-2 px-3 py-2 text-xs text-thread-muted"
+        >
+          {shareMessage}
+        </p>
+
+        {actionError && (
+          <div role="alert" className="flex items-center gap-2 rounded-xl border border-thread-border bg-thread-surface px-3 py-2 text-sm text-thread-text">
+            <AlertCircle className="h-4 w-4 shrink-0 text-thread-muted" aria-hidden="true" />
+            {actionError}
+          </div>
+        )}
+        {notice && (
+          <div role="status" className="flex items-center gap-2 rounded-xl border border-thread-border bg-thread-surface px-3 py-2 text-sm text-thread-text">
+            <Check className="h-4 w-4 shrink-0 text-thread-accent" aria-hidden="true" />
+            {notice}
+          </div>
+        )}
+
+        {forum.isMember ? (
+          <form onSubmit={handleCreatePost} className="thread-card space-y-3 p-4 sm:p-5">
+            <h2 className="text-base font-bold">Start a post</h2>
+            <label className="sr-only" htmlFor="forum-post-title">
+              Post title
+            </label>
+            <input
+              id="forum-post-title"
+              name="forum-post-title"
+              autoComplete="off"
+              className={fieldClass}
+              maxLength={TITLE_LIMIT}
+              placeholder="Title…"
+              value={newTitle}
+              onChange={(event) => setNewTitle(event.target.value)}
+              disabled={busy}
+            />
+            <label className="sr-only" htmlFor="forum-post-body">
+              Post body
+            </label>
+            <textarea
+              id="forum-post-body"
+              name="forum-post-body"
+              autoComplete="off"
+              className={`${fieldClass} min-h-24 resize-y`}
+              maxLength={POST_LIMIT_BYTES}
+              placeholder="Share an update or ask a question…"
+              value={newBody}
+              onChange={(event) => setNewBody(event.target.value)}
+              disabled={busy}
+            />
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs text-thread-muted">{newBody.length}/{POST_LIMIT_BYTES}</span>
+              <button type="submit" className={primaryButton} disabled={busy || !newTitle.trim() || !newBody.trim()}>
+                Post
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="rounded-xl border border-thread-border bg-thread-surface-2 px-4 py-3 text-sm text-thread-muted">
+            Join this forum to post and comment.
+          </div>
+        )}
+
+        <section aria-labelledby="forum-posts-heading" className="space-y-4">
+          <h2 id="forum-posts-heading" className="text-base font-bold">
+            Posts
+          </h2>
+
+          {posts?.items.length === 0 && (
+            <p className="rounded-xl border border-thread-border bg-thread-surface px-4 py-8 text-center text-sm text-thread-muted">
+              No posts yet.
+            </p>
+          )}
+
+          {posts?.items.map((post) => {
+            const thread = commentThreads[post.id] ?? EMPTY_COMMENT_THREAD;
+            const isOwn = post.authorId === currentUserId;
+            const isExpanded = Boolean(expanded[post.id]);
+
+            return (
+              <article key={post.id} className="thread-card space-y-4 p-4 sm:p-5">
+                <div className="space-y-2">
+                  <h3 className="text-lg font-bold leading-snug">{post.title}</h3>
+                  <p className="whitespace-pre-wrap break-words text-sm leading-6 text-thread-text">
+                    {post.body}
+                  </p>
+                  <p className="text-xs text-thread-muted">
+                    {authorLabel(post.authorId, currentUserId)} · {formatWhen(post.createdAt)}
+                    {post.editedAt && ' · Edited'}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleComments(post.id)}
+                    aria-expanded={isExpanded}
+                    aria-controls={`comments-${post.id}`}
+                    className={secondaryButton}
+                  >
+                    <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                    Comments ({post.commentCount})
+                    <ChevronDown
+                      className={`h-4 w-4 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  {isOwn ? (
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget({ kind: 'post', id: post.id })}
+                      className={secondaryButton}
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      Delete
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReportTarget({ kind: 'post', targetId: post.id, forumId: forum.id });
+                        setReportReason('');
+                      }}
+                      className={secondaryButton}
+                    >
+                      <AlertCircle className="h-4 w-4" aria-hidden="true" />
+                      Report
+                    </button>
+                  )}
+                </div>
+
+                {deleteTarget?.kind === 'post' && deleteTarget.id === post.id && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-thread-border bg-thread-surface-2 px-3 py-2 text-sm">
+                    <span>Delete this post?</span>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(null)}
+                        className={secondaryButton}
+                      >
+                        Cancel
+                      </button>
+                      <button type="button" onClick={handleConfirmDelete} className={primaryButton} disabled={busy}>
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {isExpanded && (
+                  <div id={`comments-${post.id}`} className="space-y-3 border-t border-thread-border pt-4">
+                    {thread.error && <p className="text-sm text-thread-text">{thread.error}</p>}
+
+                    {thread.items.map((comment) => {
+                      const commentOwn = comment.authorId === currentUserId;
+                      return (
+                        <div key={comment.id} className="rounded-xl bg-thread-surface-2 px-3 py-2">
+                          <p className="whitespace-pre-wrap break-words text-sm leading-6">{comment.body}</p>
+                          <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-xs text-thread-muted">
+                              {authorLabel(comment.authorId, currentUserId)} · {formatWhen(comment.createdAt)}
+                            </p>
+                            {commentOwn ? (
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTarget({ kind: 'comment', id: comment.id })}
+                                className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-thread-muted hover:text-thread-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-thread-accent-2"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                Delete
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReportTarget({
+                                    kind: 'comment',
+                                    targetId: comment.id,
+                                    forumId: forum.id,
+                                  });
+                                  setReportReason('');
+                                }}
+                                className="inline-flex min-h-11 items-center rounded-lg px-2 text-xs font-semibold text-thread-muted hover:text-thread-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-thread-accent-2"
+                              >
+                                Report
+                              </button>
+                            )}
+                          </div>
+
+                          {deleteTarget?.kind === 'comment' && deleteTarget.id === comment.id && (
+                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-thread-border px-2 py-1.5 text-xs">
+                              <span>Delete this comment?</span>
+                              <div className="flex gap-2">
+                                <button type="button" onClick={() => setDeleteTarget(null)} className="min-h-11 px-2 font-semibold">
+                                  Cancel
+                                </button>
+                                <button type="button" onClick={handleConfirmDelete} className="min-h-11 px-2 font-semibold" disabled={busy}>
+                                  Delete
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+
+                    {thread.hasMore && (
+                      <button
+                        type="button"
+                        onClick={() => void loadComments(post.id, thread.nextCursor ?? undefined)}
+                        disabled={thread.loading}
+                        className={secondaryButton}
+                      >
+                        {thread.loading ? 'Loading…' : 'More comments'}
+                      </button>
+                    )}
+
+                    {forum.isMember && (
+                      <form onSubmit={(event) => handleCreateComment(event, post.id)} className="flex flex-col gap-2 sm:flex-row">
+                        <label className="sr-only" htmlFor={`comment-${post.id}`}>
+                          Write a comment
+                        </label>
+                        <input
+                          id={`comment-${post.id}`}
+                          name={`comment-${post.id}`}
+                          autoComplete="off"
+                          className={fieldClass}
+                          maxLength={COMMENT_LIMIT_BYTES}
+                          placeholder="Write a comment…"
+                          value={commentDrafts[post.id] ?? ''}
+                          onChange={(event) =>
+                            setCommentDrafts((current) => ({ ...current, [post.id]: event.target.value }))
+                          }
+                          disabled={busy}
+                        />
+                        <button
+                          type="submit"
+                          className={primaryButton}
+                          disabled={busy || !(commentDrafts[post.id] ?? '').trim()}
+                        >
+                          Reply
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                )}
+              </article>
+            );
+          })}
+
+          {posts?.hasMore && (
+            <button
+              type="button"
+              onClick={handleLoadMorePosts}
+              disabled={busy}
+              className={`${secondaryButton} w-full`}
+            >
+              {busy ? 'Loading…' : 'More posts'}
+            </button>
+          )}
+        </section>
+      </div>
+
+      {reportTarget && (
+        <div
+          className="fixed inset-0 z-50 flex overscroll-contain items-center justify-center bg-thread-bg px-4 py-6"
+          role="presentation"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') setReportTarget(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="report-title"
+            className="thread-card w-full max-w-md space-y-4 p-5 sm:p-6"
+          >
+            <h2 id="report-title" className="text-lg font-bold">Report content</h2>
+            <form onSubmit={handleReport} className="space-y-4">
+              <label htmlFor="report-reason" className="block text-sm font-semibold">
+                What should moderators know?
+              </label>
+              <textarea
+                id="report-reason"
+                name="report-reason"
+                autoComplete="off"
+                autoFocus={
+                  typeof window !== 'undefined' &&
+                  typeof window.matchMedia === 'function' &&
+                  window.matchMedia('(pointer: fine)').matches
+                }
+                className={`${fieldClass} min-h-24 resize-y`}
+                maxLength={500}
+                value={reportReason}
+                onChange={(event) => setReportReason(event.target.value)}
+                disabled={busy}
+              />
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setReportTarget(null)} className={secondaryButton}>
+                  Cancel
+                </button>
+                <button type="submit" className={primaryButton} disabled={busy || !reportReason.trim()}>
+                  Submit report
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      </main>
+    </>
+  );
+}

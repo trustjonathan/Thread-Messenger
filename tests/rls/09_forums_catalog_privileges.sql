@@ -1,0 +1,159 @@
+-- Test 09: Forums Catalog Privilege Audit
+-- Verifies exact table grants, function grants, search_path pinning, and the
+-- absence of forum tables from supabase_realtime.
+
+BEGIN;
+
+-- 1. Table grants: SELECT only for authenticated, nothing for anon.
+DO $$
+DECLARE
+  v_table text;
+  v_priv text;
+BEGIN
+  FOREACH v_table IN ARRAY ARRAY['forums', 'forum_members', 'forum_posts', 'forum_comments', 'forum_reports']
+  LOOP
+    IF NOT has_table_privilege('authenticated', 'public.' || v_table, 'SELECT') THEN
+      RAISE EXCEPTION 'TEST FAILED: authenticated cannot SELECT public.%', v_table;
+    END IF;
+
+    IF has_table_privilege('anon', 'public.' || v_table, 'SELECT') THEN
+      RAISE EXCEPTION 'TEST FAILED: anon can SELECT public.%', v_table;
+    END IF;
+
+    FOREACH v_priv IN ARRAY ARRAY['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']
+    LOOP
+      IF has_table_privilege('authenticated', 'public.' || v_table, v_priv) THEN
+        RAISE EXCEPTION 'TEST FAILED: authenticated has % on public.%', v_priv, v_table;
+      END IF;
+      IF has_table_privilege('anon', 'public.' || v_table, v_priv) THEN
+        RAISE EXCEPTION 'TEST FAILED: anon has % on public.%', v_priv, v_table;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+
+-- 2. Private tables have no client privileges.
+DO $$
+BEGIN
+  IF has_table_privilege('authenticated', 'private.platform_admins', 'SELECT') THEN
+    RAISE EXCEPTION 'TEST FAILED: authenticated can SELECT private.platform_admins';
+  END IF;
+  IF has_table_privilege('anon', 'private.platform_admins', 'SELECT') THEN
+    RAISE EXCEPTION 'TEST FAILED: anon can SELECT private.platform_admins';
+  END IF;
+END $$;
+
+-- 3. Public forum functions: exact anon/auth EXECUTE expectations.
+DO $$
+DECLARE
+  v_name text;
+  v_nargs int;
+  v_anon_expected boolean;
+  v_oid oid;
+  v_prosecdef boolean;
+  v_proconfig text[];
+BEGIN
+  FOR v_name, v_nargs, v_anon_expected IN
+    SELECT * FROM (VALUES
+      ('get_forum_preview'::text, 1::int, true),
+      ('list_forums'::text, 3::int, false),
+      ('get_forum'::text, 1::int, false),
+      ('create_forum'::text, 3::int, false),
+      ('archive_forum'::text, 1::int, false),
+      ('promote_forum_moderator'::text, 2::int, false),
+      ('join_forum'::text, 1::int, false),
+      ('leave_forum'::text, 1::int, false),
+      ('list_posts'::text, 4::int, false),
+      ('get_post'::text, 1::int, false),
+      ('create_post'::text, 3::int, false),
+      ('list_comments'::text, 4::int, false),
+      ('create_comment'::text, 2::int, false),
+      ('delete_post'::text, 1::int, false),
+      ('delete_comment'::text, 1::int, false),
+      ('report_content'::text, 4::int, false),
+      ('resolve_report'::text, 2::int, false),
+      ('ban_forum_member'::text, 2::int, false),
+      ('unban_forum_member'::text, 2::int, false)
+    ) AS expected(name, nargs, anon_expected)
+  LOOP
+    SELECT p.oid, p.prosecdef, p.proconfig
+    INTO v_oid, v_prosecdef, v_proconfig
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public' AND p.proname = v_name AND p.pronargs = v_nargs;
+
+    IF v_oid IS NULL THEN
+      RAISE EXCEPTION 'TEST FAILED: public.% with % args not found', v_name, v_nargs;
+    END IF;
+    IF NOT v_prosecdef THEN
+      RAISE EXCEPTION 'TEST FAILED: public.% is not SECURITY DEFINER', v_name;
+    END IF;
+    IF v_proconfig IS NULL OR NOT ('search_path=public, private, pg_temp' = ANY(v_proconfig)) THEN
+      RAISE EXCEPTION 'TEST FAILED: public.% does not pin search_path', v_name;
+    END IF;
+    IF has_function_privilege('anon', v_oid, 'EXECUTE') IS DISTINCT FROM v_anon_expected THEN
+      RAISE EXCEPTION 'TEST FAILED: unexpected anon EXECUTE on public.%', v_name;
+    END IF;
+    IF NOT has_function_privilege('authenticated', v_oid, 'EXECUTE') THEN
+      RAISE EXCEPTION 'TEST FAILED: authenticated cannot EXECUTE public.%', v_name;
+    END IF;
+  END LOOP;
+END $$;
+
+-- 4. Private helpers: only RLS helpers are executable by authenticated.
+DO $$
+DECLARE
+  v_name text;
+  v_nargs int;
+  v_auth_expected boolean;
+  v_oid oid;
+  v_proconfig text[];
+BEGIN
+  FOR v_name, v_nargs, v_auth_expected IN
+    SELECT * FROM (VALUES
+      ('is_platform_admin'::text, 0::int, true),
+      ('is_forum_member'::text, 1::int, true),
+      ('is_forum_moderator'::text, 1::int, true),
+      ('is_forum_owner'::text, 1::int, true),
+      ('is_hidden_forum_author'::text, 1::int, false),
+      ('check_rate_limit'::text, 3::int, false)
+    ) AS expected(name, nargs, auth_expected)
+  LOOP
+    SELECT p.oid, p.proconfig
+    INTO v_oid, v_proconfig
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'private' AND p.proname = v_name AND p.pronargs = v_nargs;
+
+    IF v_oid IS NULL THEN
+      RAISE EXCEPTION 'TEST FAILED: private.% with % args not found', v_name, v_nargs;
+    END IF;
+    IF v_proconfig IS NULL OR NOT ('search_path=public, private, pg_temp' = ANY(v_proconfig)) THEN
+      RAISE EXCEPTION 'TEST FAILED: private.% does not pin search_path', v_name;
+    END IF;
+    IF has_function_privilege('anon', v_oid, 'EXECUTE') THEN
+      RAISE EXCEPTION 'TEST FAILED: anon can EXECUTE private.%', v_name;
+    END IF;
+    IF has_function_privilege('authenticated', v_oid, 'EXECUTE') IS DISTINCT FROM v_auth_expected THEN
+      RAISE EXCEPTION 'TEST FAILED: unexpected authenticated EXECUTE on private.%', v_name;
+    END IF;
+  END LOOP;
+END $$;
+
+-- 5. No forum table is published to Realtime.
+DO $$
+DECLARE
+  v_count int;
+BEGIN
+  SELECT count(*) INTO v_count
+  FROM pg_publication_tables
+  WHERE pubname = 'supabase_realtime'
+    AND schemaname = 'public'
+    AND tablename LIKE 'forum%';
+
+  IF v_count > 0 THEN
+    RAISE EXCEPTION 'TEST FAILED: % forum table(s) are in supabase_realtime', v_count;
+  END IF;
+END $$;
+
+ROLLBACK;

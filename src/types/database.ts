@@ -281,6 +281,250 @@ export type Database = {
           },
         ]
       }
+      forums: {
+        Row: {
+          archived_at: string | null
+          created_at: string
+          created_by: string | null
+          description: string
+          id: string
+          name: string
+          slug: string
+        }
+        Insert: {
+          archived_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          description: string
+          id?: string
+          name: string
+          slug: string
+        }
+        Update: {
+          archived_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          id?: string
+          name?: string
+          slug?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "forums_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      forum_members: {
+        Row: {
+          banned_at: string | null
+          forum_id: string
+          joined_at: string
+          left_at: string | null
+          role: string
+          user_id: string
+        }
+        Insert: {
+          banned_at?: string | null
+          forum_id: string
+          joined_at?: string
+          left_at?: string | null
+          role: string
+          user_id: string
+        }
+        Update: {
+          banned_at?: string | null
+          forum_id?: string
+          joined_at?: string
+          left_at?: string | null
+          role?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "forum_members_forum_id_fkey"
+            columns: ["forum_id"]
+            isOneToOne: false
+            referencedRelation: "forums"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forum_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      forum_posts: {
+        Row: {
+          author_id: string
+          body: string
+          created_at: string
+          deleted_at: string | null
+          edited_at: string | null
+          forum_id: string
+          id: string
+          title: string
+        }
+        Insert: {
+          author_id: string
+          body: string
+          created_at?: string
+          deleted_at?: string | null
+          edited_at?: string | null
+          forum_id: string
+          id?: string
+          title: string
+        }
+        Update: {
+          author_id?: string
+          body?: string
+          created_at?: string
+          deleted_at?: string | null
+          edited_at?: string | null
+          forum_id?: string
+          id?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "forum_posts_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forum_posts_forum_id_fkey"
+            columns: ["forum_id"]
+            isOneToOne: false
+            referencedRelation: "forums"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      forum_comments: {
+        Row: {
+          author_id: string
+          body: string
+          created_at: string
+          deleted_at: string | null
+          id: string
+          post_id: string
+        }
+        Insert: {
+          author_id: string
+          body: string
+          created_at?: string
+          deleted_at?: string | null
+          id?: string
+          post_id: string
+        }
+        Update: {
+          author_id?: string
+          body?: string
+          created_at?: string
+          deleted_at?: string | null
+          id?: string
+          post_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "forum_comments_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forum_comments_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "forum_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      forum_reports: {
+        Row: {
+          author_id_snapshot: string
+          created_at: string
+          forum_id: string
+          id: string
+          kind: string
+          reason: string
+          reporter_id: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          target_id: string
+          text_snapshot: string
+        }
+        Insert: {
+          author_id_snapshot: string
+          created_at?: string
+          forum_id: string
+          id?: string
+          kind: string
+          reason: string
+          reporter_id: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          target_id: string
+          text_snapshot: string
+        }
+        Update: {
+          author_id_snapshot?: string
+          created_at?: string
+          forum_id?: string
+          id?: string
+          kind?: string
+          reason?: string
+          reporter_id?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          target_id?: string
+          text_snapshot?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "forum_reports_author_id_snapshot_fkey"
+            columns: ["author_id_snapshot"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forum_reports_forum_id_fkey"
+            columns: ["forum_id"]
+            isOneToOne: false
+            referencedRelation: "forums"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forum_reports_reporter_id_fkey"
+            columns: ["reporter_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forum_reports_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -358,7 +602,9 @@ export type Database = {
       rename_group: { Args: { p_conversation_id: string; p_title: string }; Returns: string }
       mark_read: { Args: { p_conversation_id: string }; Returns: undefined }
       report_content: {
-        Args: { p_message_id: string; p_reason: string; p_user_id: string }
+        Args:
+          | { p_message_id: string; p_reason: string; p_user_id: string }
+          | { p_forum_id: string; p_kind: string; p_reason: string; p_target_id: string }
         Returns: string
       }
       search_user_by_username: {
@@ -403,6 +649,114 @@ export type Database = {
         Returns: { username: string; display_name: string; avatar_seed: string | null }[]
       }
       redeem_invite: { Args: { p_code: string }; Returns: string }
+      get_forum_preview: {
+        Args: { p_slug: string }
+        Returns: { description: string; member_count: number; name: string; slug: string }[]
+      }
+      list_forums: {
+        Args: { p_cursor_created_at?: string; p_cursor_id?: string; p_limit?: number }
+        Returns: {
+          created_at: string
+          description: string
+          id: string
+          is_member: boolean
+          member_count: number
+          name: string
+          slug: string
+        }[]
+      }
+      get_forum: {
+        Args: { p_slug: string }
+        Returns: {
+          created_at: string
+          description: string
+          id: string
+          is_member: boolean
+          member_count: number
+          name: string
+          slug: string
+        }[]
+      }
+      create_forum: {
+        Args: { p_description: string; p_name: string; p_slug: string }
+        Returns: string
+      }
+      archive_forum: { Args: { p_forum_id: string }; Returns: undefined }
+      promote_forum_moderator: {
+        Args: { p_forum_id: string; p_user_id: string }
+        Returns: undefined
+      }
+      join_forum: { Args: { p_forum_id: string }; Returns: undefined }
+      leave_forum: { Args: { p_forum_id: string }; Returns: undefined }
+      list_posts: {
+        Args: { p_cursor_created_at?: string; p_cursor_id?: string; p_forum_id: string; p_limit?: number }
+        Returns: {
+          author_id: string
+          body: string
+          comment_count: number
+          created_at: string
+          deleted_at: string | null
+          edited_at: string | null
+          forum_id: string
+          id: string
+          title: string
+        }[]
+      }
+      get_post: {
+        Args: { p_post_id: string }
+        Returns: {
+          author_id: string
+          body: string
+          comment_count: number
+          created_at: string
+          deleted_at: string | null
+          edited_at: string | null
+          forum_id: string
+          id: string
+          title: string
+        }[]
+      }
+      create_post: {
+        Args: { p_body: string; p_forum_id: string; p_title: string }
+        Returns: {
+          author_id: string
+          body: string
+          comment_count: number
+          created_at: string
+          deleted_at: string | null
+          edited_at: string | null
+          forum_id: string
+          id: string
+          title: string
+        }[]
+      }
+      list_comments: {
+        Args: { p_cursor_created_at?: string; p_cursor_id?: string; p_limit?: number; p_post_id: string }
+        Returns: {
+          author_id: string
+          body: string
+          created_at: string
+          deleted_at: string | null
+          id: string
+          post_id: string
+        }[]
+      }
+      create_comment: {
+        Args: { p_body: string; p_post_id: string }
+        Returns: {
+          author_id: string
+          body: string
+          created_at: string
+          deleted_at: string | null
+          id: string
+          post_id: string
+        }[]
+      }
+      delete_post: { Args: { p_post_id: string }; Returns: undefined }
+      delete_comment: { Args: { p_comment_id: string }; Returns: undefined }
+      resolve_report: { Args: { p_report_id: string; p_status: string }; Returns: undefined }
+      ban_forum_member: { Args: { p_forum_id: string; p_user_id: string }; Returns: undefined }
+      unban_forum_member: { Args: { p_forum_id: string; p_user_id: string }; Returns: undefined }
     }
     Enums: {
       [_ in never]: never

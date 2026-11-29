@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { setUsername } from '@/lib/apiClient';
 import { getPendingInviteCode } from '@/lib/inviteStorage';
+import { clearPendingForumSlug, getPendingForumSlug } from '@/lib/forumStorage';
 import { getHumanErrorMessage } from '../chat/components/ErrorMessage';
 import { AlertCircle, CheckCircle2, UserCheck, RefreshCw } from 'lucide-react';
 
@@ -41,11 +42,17 @@ export default function ChooseUsernamePage() {
       if (res?.error) {
         setApiErrorCode(res.error.code);
       } else {
-        const pendingInvite = getPendingInviteCode();
-        if (pendingInvite) {
-          navigate(`/invite/${pendingInvite}`);
+        const pendingForum = getPendingForumSlug();
+        if (pendingForum) {
+          clearPendingForumSlug();
+          navigate(`/f/${encodeURIComponent(pendingForum)}`);
         } else {
-          navigate('/chats');
+          const pendingInvite = getPendingInviteCode();
+          if (pendingInvite) {
+            navigate(`/invite/${pendingInvite}`);
+          } else {
+            navigate('/chats');
+          }
         }
       }
     } catch {
