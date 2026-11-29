@@ -525,6 +525,99 @@ export type Database = {
           },
         ]
       }
+      image_assets: {
+        Row: {
+          bucket: string
+          created_at: string
+          deleted_at: string | null
+          id: string
+          kind: string
+          mime_type: string
+          opened_at: string | null
+          owner_id: string
+          scope_id: string | null
+          size_bytes: number
+          status: string
+          storage_deleted_at: string | null
+          storage_path: string
+        }
+        Insert: {
+          bucket: string
+          created_at?: string
+          deleted_at?: string | null
+          id?: string
+          kind: string
+          mime_type: string
+          opened_at?: string | null
+          owner_id: string
+          scope_id?: string | null
+          size_bytes: number
+          status?: string
+          storage_deleted_at?: string | null
+          storage_path: string
+        }
+        Update: {
+          bucket?: string
+          created_at?: string
+          deleted_at?: string | null
+          id?: string
+          kind?: string
+          mime_type?: string
+          opened_at?: string | null
+          owner_id?: string
+          scope_id?: string | null
+          size_bytes?: number
+          status?: string
+          storage_deleted_at?: string | null
+          storage_path?: string
+        }
+        Relationships: []
+      }
+      chat_media_opens: {
+        Row: { asset_id: string; opened_at: string; user_id: string }
+        Insert: { asset_id: string; opened_at?: string; user_id: string }
+        Update: { asset_id?: string; opened_at?: string; user_id?: string }
+        Relationships: []
+      }
+      image_reports: {
+        Row: {
+          asset_id: string
+          created_at: string
+          expires_at: string
+          id: string
+          reason: string
+          reporter_id: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          snapshot_path: string | null
+          status: string
+        }
+        Insert: {
+          asset_id: string
+          created_at?: string
+          expires_at: string
+          id?: string
+          reason: string
+          reporter_id: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          snapshot_path?: string | null
+          status?: string
+        }
+        Update: {
+          asset_id?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          reason?: string
+          reporter_id?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          snapshot_path?: string | null
+          status?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -757,6 +850,56 @@ export type Database = {
       resolve_report: { Args: { p_report_id: string; p_status: string }; Returns: undefined }
       ban_forum_member: { Args: { p_forum_id: string; p_user_id: string }; Returns: undefined }
       unban_forum_member: { Args: { p_forum_id: string; p_user_id: string }; Returns: undefined }
+      get_image_config: { Args: never; Returns: Json }
+      prepare_image_upload: {
+        Args: { p_bucket: string; p_mime_type: string; p_size_bytes: number; p_scope_id?: string }
+        Returns: { asset_id: string; bucket: string; path: string }[]
+      }
+      finalize_image_upload: { Args: { p_asset_id: string }; Returns: undefined }
+      replace_avatar: {
+        Args: { p_asset_id: string }
+        Returns: { bucket: string; id: string; path: string }[]
+      }
+      authorize_image_read: {
+        Args: { p_asset_ids: string[] }
+        Returns: { bucket: string; expires_in: number; id: string; path: string }[]
+      }
+      mark_image_opened: { Args: { p_asset_id: string }; Returns: boolean }
+      report_image: { Args: { p_asset_id: string; p_reason: string }; Returns: string }
+      authorize_report_snapshot: {
+        Args: { p_report_id: string }
+        Returns: {
+          asset_id: string
+          bucket: string
+          extension: string
+          path: string
+          report_id: string
+        }[]
+      }
+      get_storage_usage: {
+        Args: never
+        Returns: {
+          by_bucket: Json
+          can_accept_upload: boolean
+          images_enabled: boolean
+          limit_bytes: number
+          metadata_source: string
+          refusal_bytes: number
+          total_bytes: number
+        }[]
+      }
+      get_image_cleanup_targets: {
+        Args: never
+        Returns: { asset_id: string | null; bucket: string; path: string; report_id: string | null }[]
+      }
+      attach_image_report_snapshot: {
+        Args: { p_report_id: string; p_snapshot_path: string }
+        Returns: undefined
+      }
+      confirm_image_cleanup: {
+        Args: { p_asset_ids: string[]; p_report_ids: string[] }
+        Returns: { deleted_count: number; kind: string }[]
+      }
     }
     Enums: {
       [_ in never]: never

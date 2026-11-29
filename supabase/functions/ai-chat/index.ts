@@ -1,65 +1,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { SYSTEM_PROMPT, SYSTEM_PROMPT_VERSION } from './systemPrompt.ts';
+import { buildCorsHeaders, getAllowedOrigins } from '../_shared/cors.ts';
 
-const BASE_ALLOWED_HEADERS =
-  'authorization, content-type, apikey, x-client-info, x-supabase-api-version';
-const ALLOWED_METHODS = 'POST, OPTIONS';
-
-const DEFAULT_ALLOWED_ORIGINS = [
-  'https://thread-messenger.onrender.com',
-];
-
-export function normalizeExactOrigin(raw: string): string | null {
-  const trimmed = raw.trim().replace(/\/+$/, '');
-  if (!trimmed || trimmed.includes('*')) {
-    return null;
-  }
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      return null;
-    }
-    if (parsed.pathname !== '/' || parsed.search || parsed.hash) {
-      return null;
-    }
-    return parsed.origin;
-  } catch {
-    return null;
-  }
-}
-
-export function getAllowedOrigins(env: {
-  ALLOWED_ORIGINS?: string;
-}): Set<string> {
-  const configured = (env.ALLOWED_ORIGINS ?? '')
-    .split(',')
-    .map(normalizeExactOrigin)
-    .filter((o): o is string => Boolean(o));
-
-  if (configured.length > 0) {
-    return new Set(configured);
-  }
-
-  return new Set(DEFAULT_ALLOWED_ORIGINS);
-}
-
-export function buildCorsHeaders(
-  origin: string | null,
-  allowedOrigins: Set<string>
-): Record<string, string> {
-  const headers: Record<string, string> = {
-    'Access-Control-Allow-Headers': BASE_ALLOWED_HEADERS,
-    'Access-Control-Allow-Methods': ALLOWED_METHODS,
-    Vary: 'Origin',
-  };
-
-  const normalized = origin ? normalizeExactOrigin(origin) : null;
-  if (normalized && allowedOrigins.has(normalized)) {
-    headers['Access-Control-Allow-Origin'] = normalized;
-  }
-
-  return headers;
-}
+export { normalizeExactOrigin, getAllowedOrigins, buildCorsHeaders } from '../_shared/cors.ts';
 
 interface HistoryTurn {
   role: 'user' | 'assistant';

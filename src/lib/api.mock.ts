@@ -18,8 +18,14 @@ import type {
   ForumComment,
   ForumReport,
   Paginated,
+  PreparedImageUpload,
+  AuthorizedImagePath,
+  SignedImageUrl,
+  StorageUsage,
 } from '../types/api';
 import { mapError, newClientId } from './api';
+import type { ImageKind } from './imageStorageConfig';
+import { IMAGE_STORAGE_CONFIG, imageExtensionForMimeType } from './imageStorageConfig';
 import type {
   ConversationReceipt,
   MessageDeleteInfo,
@@ -1508,6 +1514,184 @@ export async function unbanForumMember(
 }
 
 // ---------------------------------------------------------------------------
+// Storage foundation: in-memory mirror of the backend contract.
+// ---------------------------------------------------------------------------
+interface MockImageAsset {
+  id: string;
+  bucket: PreparedImageUpload['bucket'];
+  kind: ImageKind;
+  ownerId: string;
+  scopeId?: string;
+  path: string;
+  mimeType: string;
+  sizeBytes: number;
+  status: 'pending' | 'ready' | 'quarantined' | 'deleted';
+}
+
+const mockImageStore = {
+  assets: new Map<string, MockImageAsset>(),
+  opened: new Set<string>(),
+  reports: new Map<string, { assetId: string; reason: string }>(),
+  counters: new Map<string, number>(),
+};
+
+function mockStorageError(code: 'OPERATION_FAILED' | 'VALIDATION_ERROR' | 'RATE_LIMITED'): ApiError {
+  const messages: Record<typeof code, string> = {
+    OPERATION_FAILED: 'The requested operation could not be completed.',
+    VALIDATION_ERROR: 'Invalid input provided.',
+    RATE_LIMITED: 'Rate limit exceeded. Please wait before retrying.',
+  };
+  return { code, message: messages[code] };
+}
+
+function imageMockRateLimit(key: string, max: number): boolean {
+  const count = (mockImageStore.counters.get(key) ?? 0) + 1;
+  mockImageStore.counters.set(key, count);
+  return count <= max;
+}
+
+export async function prepareImageUpload(params: {
+  bucket: PreparedImageUpload['bucket'];
+  mimeType: string;
+  sizeBytes: number;
+  scopeId?: string;
+}): Promise<ApiResult<PreparedImageUpload>> {
+  if (!IMAGE_STORAGE_CONFIG.imagesEnabled) {
+    return { data: null, error: mockStorageError('OPERATION_FAILED') };
+  }
+  const kind: ImageKind =
+    params.bucket === 'avatars'
+      ? 'avatar'
+      : params.bucket === 'forum-images'
+        ? 'forumImage'
+        : 'chatMedia';
+  if (
+    !IMAGE_STORAGE_CONFIG.allowedMimeTypes.includes(params.mimeType as never) ||
+    params.sizeBytes <= 0 ||
+    params.sizeBytes > IMAGE_STORAGE_CONFIG.allowedBytes[kind] ||
+    (kind === 'avatar' && params.scopeId) ||
+    (kind !== 'avatar' && !params.scopeId)
+  ) {
+    return { data: null, error: mockStorageError('VALIDATION_ERROR') };
+  }
+  const limit = IMAGE_STORAGE_CONFIG.rateLimits[kind];
+  if (!imageMockRateLimit(`upload:${kind}:${mockStore.currentUserId}`, limit.max)) {
+    return { data: null, error: mockStorageError('RATE_LIMITED') };
+  }
+
+  const id = newClientId();
+  const asset: MockImageAsset = {
+    id,
+    bucket: params.bucket,
+    kind,
+    ownerId: mockStore.currentUserId,
+    scopeId: params.scopeId,
+    path: `${mockStore.currentUserId}/${id}.${imageExtensionForMimeType(params.mimeType as never)}`,
+    mimeType: params.mimeType,
+    sizeBytes: params.sizeBytes,
+    status: 'pending',
+  };
+  mockImageStore.assets.set(id, asset);
+  return { data: { assetId: id, bucket: asset.bucket, path: asset.path }, error: null };
+}
+
+export async function finalizeImageUpload(assetId: string): Promise<ApiResult<void>> {
+  const asset = mockImageStore.assets.get(assetId);
+  if (!asset || asset.ownerId !== mockStore.currentUserId || asset.status !== 'pending') {
+    return { data: null, error: mockStorageError('OPERATION_FAILED') };
+  }
+  asset.status = 'ready';
+  return { data: undefined, error: null };
+}
+
+export async function replaceAvatar(assetId: string): Promise<ApiResult<void>> {
+  const asset = mockImageStore.assets.get(assetId);
+  if (!asset || asset.kind !== 'avatar' || asset.status !== 'ready') {
+    return { data: null, error: mockStorageError('OPERATION_FAILED') };
+  }
+  for (const [id, previous] of mockImageStore.assets) {
+    if (id !== assetId && previous.kind === 'avatar' && previous.status === 'ready') {
+      previous.status = 'deleted';
+    }
+  }
+  return { data: undefined, error: null };
+}
+
+export async function getAuthorizedImagePaths(assetIds: string[]): Promise<ApiResult<AuthorizedImagePath[]>> {
+  const paths: AuthorizedImagePath[] = [];
+  for (const id of assetIds) {
+    const asset = mockImageStore.assets.get(id);
+    if (!asset || asset.status !== 'ready') continue;
+    paths.push({
+      id: asset.id,
+      bucket: asset.bucket,
+      path: asset.path,
+      expiresIn: IMAGE_STORAGE_CONFIG.signedUrlTtlSeconds,
+    });
+  }
+  return { data: paths, error: null };
+}
+
+export async function getSignedImageUrls(assetIds: string[]): Promise<ApiResult<SignedImageUrl[]>> {
+  const authorized = await getAuthorizedImagePaths(assetIds);
+  if (authorized.error) return { data: null, error: authorized.error };
+  const expiresAt = new Date(Date.now() + IMAGE_STORAGE_CONFIG.signedUrlTtlSeconds * 1000);
+  return {
+    data: authorized.data.map((item) => ({
+      id: item.id,
+      url: `mock-signed://${item.bucket}/${item.path}?expires=${expiresAt.getTime()}`,
+      expiresAt: expiresAt.toISOString(),
+    })),
+    error: null,
+  };
+}
+
+export async function markImageOpened(assetId: string): Promise<ApiResult<boolean>> {
+  const asset = mockImageStore.assets.get(assetId);
+  if (!asset || asset.kind !== 'chatMedia' || asset.status !== 'ready') {
+    return { data: null, error: mockStorageError('OPERATION_FAILED') };
+  }
+  mockImageStore.opened.add(assetId);
+  return { data: false, error: null };
+}
+
+export async function reportImage(params: {
+  assetId: string;
+  reason: string;
+}): Promise<ApiResult<string>> {
+  const asset = mockImageStore.assets.get(params.assetId);
+  if (!asset || asset.status !== 'ready' || !params.reason.trim()) {
+    return { data: null, error: mockStorageError('OPERATION_FAILED') };
+  }
+  const limit = IMAGE_STORAGE_CONFIG.rateLimits.report;
+  if (!imageMockRateLimit(`report:${mockStore.currentUserId}`, limit.max)) {
+    return { data: null, error: mockStorageError('RATE_LIMITED') };
+  }
+  const id = newClientId();
+  mockImageStore.reports.set(id, { assetId: params.assetId, reason: params.reason });
+  return { data: id, error: null };
+}
+
+export async function getStorageUsage(): Promise<ApiResult<StorageUsage>> {
+  if (!mockStore.platformAdmins.has(mockStore.currentUserId)) {
+    return { data: null, error: mockStorageError('OPERATION_FAILED') };
+  }
+  const limitBytes = IMAGE_STORAGE_CONFIG.budget.limitBytes;
+  return {
+    data: {
+      totalBytes: 0,
+      byBucket: { avatars: 0, 'forum-images': 0, 'chat-media': 0 },
+      limitBytes,
+      refusalBytes: Math.floor(limitBytes * IMAGE_STORAGE_CONFIG.budget.refuseNewUploadsAboveRatio),
+      imagesEnabled: IMAGE_STORAGE_CONFIG.imagesEnabled,
+      canAcceptUpload: IMAGE_STORAGE_CONFIG.imagesEnabled,
+      metadataSource: "storage.objects.metadata->>'size'",
+    },
+    error: null,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Compile-time surface parity guard.
 // If api.mock.ts is missing any export from api.ts, TypeScript will error here.
 // ---------------------------------------------------------------------------
@@ -1575,6 +1759,14 @@ const _mockSurface = {
   resolveReport,
   banForumMember,
   unbanForumMember,
+  prepareImageUpload,
+  finalizeImageUpload,
+  replaceAvatar,
+  getAuthorizedImagePaths,
+  getSignedImageUrls,
+  markImageOpened,
+  reportImage,
+  getStorageUsage,
 } satisfies typeof RealApi;
 
 void _mockSurface;

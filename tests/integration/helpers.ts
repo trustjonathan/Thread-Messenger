@@ -4,16 +4,24 @@ import type { Database } from '../../src/types/database';
 
 let cachedUrl: string | null = null;
 let cachedKey: string | null = null;
+let cachedServiceRoleKey: string | null = null;
 
-export function getLocalSupabaseConfig(): { url: string; anonKey: string } {
-  if (cachedUrl && cachedKey) {
-    return { url: cachedUrl, anonKey: cachedKey };
+export function getLocalSupabaseConfig(): {
+  url: string;
+  anonKey: string;
+  serviceRoleKey: string;
+} {
+  if (cachedUrl && cachedKey && cachedServiceRoleKey) {
+    return { url: cachedUrl, anonKey: cachedKey, serviceRoleKey: cachedServiceRoleKey };
   }
 
   if (process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY) {
     cachedUrl = process.env.SUPABASE_URL;
     cachedKey = process.env.SUPABASE_ANON_KEY;
-    return { url: cachedUrl, anonKey: cachedKey };
+    cachedServiceRoleKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU';
+    return { url: cachedUrl, anonKey: cachedKey, serviceRoleKey: cachedServiceRoleKey };
   }
 
   try {
@@ -24,7 +32,14 @@ export function getLocalSupabaseConfig(): { url: string; anonKey: string } {
       const parsed = JSON.parse(raw.slice(jsonStart, jsonEnd + 1));
       cachedUrl = parsed.API_URL;
       cachedKey = parsed.ANON_KEY;
-      return { url: cachedUrl!, anonKey: cachedKey! };
+      cachedServiceRoleKey = parsed.SERVICE_ROLE_KEY;
+      if (cachedUrl && cachedKey && cachedServiceRoleKey) {
+        return {
+          url: cachedUrl,
+          anonKey: cachedKey,
+          serviceRoleKey: cachedServiceRoleKey,
+        };
+      }
     }
   } catch {
     // fallback
@@ -32,7 +47,10 @@ export function getLocalSupabaseConfig(): { url: string; anonKey: string } {
 
   cachedUrl = process.env.VITE_SUPABASE_URL || 'http://127.0.0.1:54321';
   cachedKey = process.env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0';
-  return { url: cachedUrl, anonKey: cachedKey };
+  cachedServiceRoleKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU';
+  return { url: cachedUrl, anonKey: cachedKey, serviceRoleKey: cachedServiceRoleKey };
 }
 
 export function createTestClient(): SupabaseClient<Database> {
@@ -58,4 +76,14 @@ export async function createAuthenticatedClient(session: {
   });
   await client.auth.setSession(session);
   return client;
+}
+
+export function createServiceRoleClient(): SupabaseClient<Database> {
+  const { url, serviceRoleKey } = getLocalSupabaseConfig();
+  return createClient<Database>(url, serviceRoleKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+  });
 }

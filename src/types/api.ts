@@ -175,3 +175,39 @@ export interface Paginated<T> {
   hasMore: boolean;
 }
 
+export type StorageImageKind = 'avatar' | 'forumImage' | 'chatMedia';
+
+export interface StorageUsage {
+  totalBytes: number;
+  byBucket: Record<'avatars' | 'forum-images' | 'chat-media', number>;
+  limitBytes: number;
+  refusalBytes: number;
+  imagesEnabled: boolean;
+  canAcceptUpload: boolean;
+  metadataSource: string;
+}
+
+export interface PreparedImageUpload {
+  assetId: string;
+  bucket: 'avatars' | 'forum-images' | 'chat-media';
+  path: string;
+}
+
+export interface AuthorizedImagePath {
+  id: string;
+  bucket: 'avatars' | 'forum-images' | 'chat-media';
+  path: string;
+  expiresIn: number;
+}
+
+export interface SignedImageUrl {
+  id: string;
+  url: string;
+  expiresAt: string;
+}
+
+export interface ImageCleanupResult {
+  kind: 'image_asset' | 'report_snapshot';
+  deletedCount: number;
+}
+

@@ -1,6 +1,6 @@
 import type { RealtimeChannel, SupabaseClient, User } from '@supabase/supabase-js';
 import { supabase as defaultClient } from './supabaseClient';
-import type { Database } from '../types/database';
+import type { Database, Json } from '../types/database';
 import {
   cacheConversations,
   cacheMessages,
@@ -35,6 +35,10 @@ import type {
   ForumPost,
   ForumComment,
   Paginated,
+  PreparedImageUpload,
+  AuthorizedImagePath,
+  SignedImageUrl,
+  StorageUsage,
 } from '../types/api';
 
 /** A conversation member's receipt timestamps, delivered over realtime. */
@@ -2370,6 +2374,195 @@ export async function unbanForumMember(
     });
     if (error) return { data: null, error: mapError(error) };
     return { data: undefined, error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Storage foundation: backend contract only. No UI is wired to these yet.    */
+/* -------------------------------------------------------------------------- */
+
+function imageBucket(value: string): PreparedImageUpload['bucket'] {
+  if (value === 'avatars' || value === 'forum-images' || value === 'chat-media') return value;
+  return 'avatars';
+}
+
+function storageUsageFromRow(
+  row: Database['public']['Functions']['get_storage_usage']['Returns'][number]
+): StorageUsage {
+  const raw = row.by_bucket;
+  const buckets: Record<string, number> = {};
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    for (const [key, value] of Object.entries(raw as Record<string, Json>)) {
+      if (typeof value === 'number') buckets[key] = value;
+    }
+  }
+  return {
+    totalBytes: Number(row.total_bytes),
+    byBucket: {
+      avatars: buckets.avatars ?? 0,
+      'forum-images': buckets['forum-images'] ?? 0,
+      'chat-media': buckets['chat-media'] ?? 0,
+    },
+    limitBytes: Number(row.limit_bytes),
+    refusalBytes: Number(row.refusal_bytes),
+    imagesEnabled: Boolean(row.images_enabled),
+    canAcceptUpload: Boolean(row.can_accept_upload),
+    metadataSource: row.metadata_source,
+  };
+}
+
+export async function prepareImageUpload(
+  params: {
+    bucket: PreparedImageUpload['bucket'];
+    mimeType: string;
+    sizeBytes: number;
+    scopeId?: string;
+  },
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<PreparedImageUpload>> {
+  try {
+    const { data, error } = await client.rpc('prepare_image_upload', {
+      p_bucket: params.bucket,
+      p_mime_type: params.mimeType,
+      p_size_bytes: params.sizeBytes,
+      p_scope_id: params.scopeId,
+    });
+    if (error) return { data: null, error: mapError(error) };
+    const row = data?.[0];
+    if (!row) {
+      return {
+        data: null,
+        error: { code: 'OPERATION_FAILED', message: 'The requested operation could not be completed.' },
+      };
+    }
+    return {
+      data: { assetId: row.asset_id, bucket: imageBucket(row.bucket), path: row.path },
+      error: null,
+    };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+export async function finalizeImageUpload(
+  assetId: string,
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<void>> {
+  try {
+    const { error } = await client.rpc('finalize_image_upload', { p_asset_id: assetId });
+    if (error) return { data: null, error: mapError(error) };
+    return { data: undefined, error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+export async function getAuthorizedImagePaths(
+  assetIds: string[],
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<AuthorizedImagePath[]>> {
+  try {
+    const { data, error } = await client.rpc('authorize_image_read', { p_asset_ids: assetIds });
+    if (error) return { data: null, error: mapError(error) };
+    return {
+      data: (data ?? []).map((row) => ({
+        id: row.id,
+        bucket: imageBucket(row.bucket),
+        path: row.path,
+        expiresIn: Number(row.expires_in),
+      })),
+      error: null,
+    };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+/** Signed URLs are issued by the service-role image-guard Edge Function. */
+export async function getSignedImageUrls(
+  assetIds: string[],
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<SignedImageUrl[]>> {
+  try {
+    const { data, error } = await client.functions.invoke('image-guard', {
+      body: { action: 'sign', assetIds },
+    });
+    if (error) return { data: null, error: mapError(error) };
+    const urls = (data as { urls?: SignedImageUrl[] } | null)?.urls ?? [];
+    return { data: urls, error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+export async function markImageOpened(
+  assetId: string,
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<boolean>> {
+  try {
+    const { data, error } = await client.rpc('mark_image_opened', { p_asset_id: assetId });
+    if (error) return { data: null, error: mapError(error) };
+    return { data: Boolean(data), error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+/** Replaces the current avatar and deletes the previous physical file. */
+export async function replaceAvatar(
+  assetId: string,
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<void>> {
+  try {
+    const { error } = await client.functions.invoke('image-guard', {
+      body: { action: 'replaceAvatar', assetId },
+    });
+    if (error) return { data: null, error: mapError(error) };
+    return { data: undefined, error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+/** Creates the report and its admin-only quarantine snapshot atomically enough for UI use. */
+export async function reportImage(
+  params: { assetId: string; reason: string },
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<string>> {
+  try {
+    const { data, error } = await client.functions.invoke('image-guard', {
+      body: { action: 'report', assetId: params.assetId, reason: params.reason },
+    });
+    if (error) return { data: null, error: mapError(error) };
+    const reportId = (data as { reportId?: string } | null)?.reportId;
+    if (!reportId) {
+      return {
+        data: null,
+        error: { code: 'OPERATION_FAILED', message: 'The requested operation could not be completed.' },
+      };
+    }
+    return { data: reportId, error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+export async function getStorageUsage(
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<StorageUsage>> {
+  try {
+    const { data, error } = await client.rpc('get_storage_usage');
+    if (error) return { data: null, error: mapError(error) };
+    const row = data?.[0];
+    if (!row) {
+      return {
+        data: null,
+        error: { code: 'OPERATION_FAILED', message: 'The requested operation could not be completed.' },
+      };
+    }
+    return { data: storageUsageFromRow(row), error: null };
   } catch (err) {
     return { data: null, error: mapError(err) };
   }

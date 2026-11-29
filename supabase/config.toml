@@ -113,9 +113,9 @@ port = 54324
 # sender_name = "Admin"
 
 [storage]
-enabled = false
+enabled = true
 # The maximum file size allowed (e.g. "5MB", "500KB").
-file_size_limit = "50MiB"
+file_size_limit = "1MiB"
 
 # Uncomment to configure local storage buckets
 # [storage.buckets.images]
@@ -386,6 +386,12 @@ deno_version = 2
 # Disable gateway JWT verification so unauthenticated CORS OPTIONS preflight
 # reaches the function and returns 204; user JWT is verified inside the function
 # for every non-OPTIONS request.
+verify_jwt = false
+
+[functions.image-guard]
+# OPTIONS must be answered before auth; every non-OPTIONS user action verifies
+# the Bearer JWT inside the function with auth.getUser(). cleanup uses
+# x-internal-secret and never accepts a client JWT.
 verify_jwt = false
 
 # [edge_runtime.secrets]
