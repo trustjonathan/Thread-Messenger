@@ -162,6 +162,12 @@ export const SELECTORS = {
       page.getByRole('heading', { name: 'Browse forums', level: 1 }),
     forumLink: (page: Page, name: string | RegExp) =>
       page.getByRole('link', { name }),
+    publicNavLink: (page: Page) =>
+      page
+        .getByRole('navigation', { name: 'Public navigation' })
+        .getByRole('link', { name: 'Forums' }),
+    sidebarMenuItem: (page: Page) =>
+      page.getByRole('menuitem', { name: 'Forums' }),
   },
 
   forum: {

@@ -11,6 +11,7 @@ import {
   MessageSquarePlus,
   Sparkles,
   UserPlus,
+  Users,
 } from 'lucide-react';
 import { InviteFriendsModal } from '@/features/chat/components/InviteFriendsModal';
 import { markRead } from '@/lib/apiClient';
@@ -230,6 +231,14 @@ export function Sidebar({
                   onClick={() => setIsMenuOpen(false)}
                 >
                   <Plus className="w-4 h-4" /> New group
+                </Link>
+                <Link
+                  to="/forums"
+                  className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-thread-text dark:text-thread-text hover:bg-thread-soft dark:hover:bg-thread-soft min-h-[44px]"
+                  role="menuitem"
+                  onClick={() => setIsMenuOpen(false)}
+                >
+                  <Users className="w-4 h-4" /> Forums
                 </Link>
                 <Link
                   to="/settings"

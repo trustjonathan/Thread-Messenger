@@ -40,6 +40,27 @@ async function stubClipboard(page: Page) {
 }
 
 test.describe('Forums UI', () => {
+  test('forums are discoverable from public and signed-in navigation', async ({ page }) => {
+    await page.goto(ROUTES.landing);
+
+    const widths = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+    }));
+    expect(widths.scrollWidth).toBeLessThanOrEqual(widths.clientWidth);
+    await expect(SELECTORS.forums.publicNavLink(page)).toBeVisible();
+    await SELECTORS.forums.publicNavLink(page).click();
+    await expect(page).toHaveURL(/\/forums$/);
+    await expect(SELECTORS.forums.heading(page)).toBeVisible();
+
+    await signInAsMockMember(page);
+    await page.goto(ROUTES.chatList);
+    await SELECTORS.chatList.menuButton(page).click();
+    await SELECTORS.forums.sidebarMenuItem(page).click();
+    await expect(page).toHaveURL(/\/forums$/);
+    await expect(SELECTORS.forums.heading(page)).toBeVisible();
+  });
+
   test('logged-out preview shows only public forum fields and hands off to sign-in', async ({ page }) => {
     await page.goto(ROUTES.forum('development'));
 

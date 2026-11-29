@@ -82,6 +82,12 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
           </Link>
           <nav aria-label="Public navigation" className="flex items-center gap-1">
             <Link
+              to="/forums"
+              className="inline-flex min-h-11 items-center rounded-xl px-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-slate-300 dark:hover:bg-slate-900 sm:px-3"
+            >
+              Forums
+            </Link>
+            <Link
               to="/whats-new"
               className="hidden min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-slate-600 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-slate-300 dark:hover:bg-slate-900 sm:inline-flex"
             >
@@ -111,6 +117,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
       <footer className="border-t border-slate-200 bg-white px-4 py-10 dark:border-slate-800 dark:bg-slate-950 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-6xl">
           <nav aria-label="Footer navigation" className="flex flex-wrap gap-x-6 gap-y-3 text-sm font-medium">
+            <Link className="min-h-11 py-3 hover:text-indigo-600 dark:hover:text-indigo-400" to="/forums">Forums</Link>
             <Link className="min-h-11 py-3 hover:text-indigo-600 dark:hover:text-indigo-400" to="/whats-new">What&apos;s new</Link>
             <Link className="min-h-11 py-3 hover:text-indigo-600 dark:hover:text-indigo-400" to="/terms">Terms</Link>
             <Link className="min-h-11 py-3 hover:text-indigo-600 dark:hover:text-indigo-400" to="/privacy">Privacy</Link>

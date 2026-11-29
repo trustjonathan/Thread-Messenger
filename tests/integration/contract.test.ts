@@ -120,19 +120,29 @@ describe('Real Stack Integration Tests (Real JWTs)', { timeout: 40000 }, () => {
     expect(conv?.otherUser?.avatarSeed).toBe('aurora');
 
     const updates: Array<{ userId: string; avatarSeed: string | null }> = [];
+    let resynced = false;
     const unsubscribe = subscribeToUserMessages(
       userAId,
       () => {},
-      { onProfileUpdate: (profile) => updates.push({ userId: profile.userId, avatarSeed: profile.avatarSeed }) },
+      {
+        onResync: () => {
+          resynced = true;
+        },
+        onProfileUpdate: (profile) => updates.push({ userId: profile.userId, avatarSeed: profile.avatarSeed }),
+      },
       clientA
     );
 
-    // Give the channel time to reach SUBSCRIBED before the peer updates.
-    await new Promise((resolve) => setTimeout(resolve, 750));
+    // onResync fires once the channel is SUBSCRIBED, so the peer update cannot
+    // race ahead of the Postgres Changes listener registration.
+    await expect.poll(() => resynced, { timeout: 5000, interval: 50 }).toBe(true);
     await updateAvatarSeed('basil', clientB);
-    await new Promise((resolve) => setTimeout(resolve, 2500));
-
-    expect(updates.some((u) => u.userId === userBId && u.avatarSeed === 'basil')).toBe(true);
+    await expect
+      .poll(() => updates.some((u) => u.userId === userBId && u.avatarSeed === 'basil'), {
+        timeout: 5000,
+        interval: 100,
+      })
+      .toBe(true);
     unsubscribe();
 
     const cleared = await updateAvatarSeed('', clientB);
