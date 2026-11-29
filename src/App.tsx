@@ -25,6 +25,7 @@ const PrivacyPage = lazy(() => import('./features/legal/PrivacyPage'));
 const TermsPage = lazy(() => import('./features/legal/TermsPage'));
 const HelpPage = lazy(() => import('./features/public/HelpPage'));
 const ContactPage = lazy(() => import('./features/public/ContactPage'));
+const WhatsNewPage = lazy(() => import('./features/public/WhatsNewPage'));
 const InvitePage = lazy(() => import('./features/invite/InviteLandingPage'));
 
 // Context
@@ -248,6 +249,7 @@ export function App() {
         <Route path="/landing" element={<LandingPage />} />
         <Route path="/help" element={<HelpPage />} />
         <Route path="/contact" element={<ContactPage />} />
+        <Route path="/whats-new" element={<WhatsNewPage />} />
 
         {/* Sign In */}
         <Route

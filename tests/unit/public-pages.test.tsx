@@ -6,6 +6,7 @@ import TermsPage from '@/features/legal/TermsPage';
 import PrivacyPage from '@/features/legal/PrivacyPage';
 import HelpPage from '@/features/public/HelpPage';
 import ContactPage from '@/features/public/ContactPage';
+import WhatsNewPage from '@/features/public/WhatsNewPage';
 
 function render(page: React.ReactElement) {
   return renderToStaticMarkup(
@@ -22,12 +23,11 @@ describe('Public website', () => {
     expect((html.match(/<h1\b/g) ?? []).length).toBe(1);
   });
 
-  it('promotes Thread Chat with a direct Android download and more information', () => {
+  it('describes Thread Chat as a beta without linking the debug APK', () => {
     const html = render(<LandingPage />);
     expect(html).toContain('Meet Thread Chat');
-    expect(html).toContain(
-      'href="https://github.com/trustjonathan/Thread-Messenger/releases/latest/download/app-universal-debug.apk"'
-    );
+    expect(html).toContain('Beta Android build');
+    expect(html).not.toContain('app-universal-debug.apk');
     expect(html).toContain('href="/t-chat"');
   });
 
@@ -36,6 +36,7 @@ describe('Public website', () => {
     ['/privacy', <PrivacyPage />],
     ['/help', <HelpPage />],
     ['/contact', <ContactPage />],
+    ['/whats-new', <WhatsNewPage />],
   ])('renders %s without login and with exactly one h1', (_path, page) => {
     const html = render(page);
     expect((html.match(/<h1\b/g) ?? []).length).toBe(1);
@@ -47,6 +48,7 @@ describe('Public website', () => {
     expect(html).toContain('href="/privacy"');
     expect(html).toContain('href="/help"');
     expect(html).toContain('href="/contact"');
+    expect(html).toContain('href="/whats-new"');
     expect(html).toContain("Messages aren&#x27;t end-to-end encrypted.");
   });
 

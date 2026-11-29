@@ -23,6 +23,20 @@ const pwaOptions: Partial<VitePWAOptions> = {
       { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
       { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ],
+    screenshots: [
+      {
+        src: '/screenshots/thread-chat-list-light.png',
+        sizes: '1440x900',
+        type: 'image/png',
+        form_factor: 'wide',
+      },
+      {
+        src: '/screenshots/thread-chat-mobile-light.png',
+        sizes: '390x844',
+        type: 'image/png',
+        form_factor: 'narrow',
+      },
+    ],
   },
   workbox: {
     globPatterns: ['**/*.{js,css,html,ico,svg,png,woff2}'],

@@ -37,5 +37,31 @@ export default defineConfig(({ command, mode }) => {
         '@': path.resolve(__dirname, './src'),
       },
     },
+    build: {
+      rollupOptions: {
+        output: {
+          // Chat messages and Thread AI both render Markdown/math. Keep that
+          // vendor code in its own long-lived chunk instead of inflating the
+          // route chunk that also contains the chat shell.
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return;
+            if (
+              id.includes('katex') ||
+              id.includes('react-markdown') ||
+              id.includes('remark-') ||
+              id.includes('rehype-') ||
+              id.includes('micromark') ||
+              id.includes('mdast-') ||
+              id.includes('hast-') ||
+              id.includes('unist-') ||
+              id.includes('vfile') ||
+              id.includes('property-information')
+            ) {
+              return 'markdown';
+            }
+          },
+        },
+      },
+    },
   };
 });

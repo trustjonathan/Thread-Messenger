@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, useEffect, useRef } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   Copy,
@@ -18,8 +18,11 @@ import type { ConversationSummary, CurrentUser } from '@/types/api';
 import { IdenticonAvatar } from '@/features/chat/components/IdenticonAvatar';
 import { getHumanErrorMessage } from '@/features/chat/components/ErrorMessage';
 import { APP_NAME } from '@/lib/constants';
-import { AiChat } from '@/components/layout/AiChat';
 import { useIsDesktop } from '@/hooks/useMediaQuery';
+
+const AiChat = lazy(() =>
+  import('@/components/layout/AiChat').then((module) => ({ default: module.AiChat }))
+);
 
 type Filter = 'All' | 'Unread' | 'Groups';
 const FILTERS: Filter[] = ['All', 'Unread', 'Groups'];
@@ -488,7 +491,9 @@ export function Sidebar({
 
       {/* Mobile AI sheet (only shown on mobile) */}
       {isAISheetOpen && !isDesktop && (
-        <AiChat variant="sheet" onClose={() => setIsAISheetOpen(false)} />
+        <Suspense fallback={null}>
+          <AiChat variant="sheet" onClose={() => setIsAISheetOpen(false)} />
+        </Suspense>
       )}
     </>
   );

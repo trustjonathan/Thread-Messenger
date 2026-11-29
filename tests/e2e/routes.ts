@@ -14,6 +14,7 @@ export const ROUTES = {
   settings: '/settings',
   settingsAvatar: '/settings/avatar',
   ai: '/ai',
+  whatsNew: '/whats-new',
   privacy: '/privacy',
   terms: '/terms',
 } as const;

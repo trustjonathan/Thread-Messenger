@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   listConversations,
@@ -10,7 +10,6 @@ import type { ConversationSummary, CurrentUser, Message } from '@/types/api';
 import { Sidebar } from './Sidebar';
 import { ChatPane } from './ChatPane';
 import { EmptyState } from './EmptyState';
-import { AiChat } from './AiChat';
 import { NewChatContent } from '@/features/chat/NewChatPage';
 import { useIsDesktop } from '@/hooks/useMediaQuery';
 import { useResizableSidebar } from '@/hooks/useResizableSidebar';
@@ -19,6 +18,12 @@ import {
   useSetAvatarSeedOverrides,
 } from '@/lib/avatarOverride';
 import { InviteFriendsModal } from '@/features/chat/components/InviteFriendsModal';
+
+// The AI pane pulls in the markdown/KaTeX renderer. Load it only when the
+// user opens Thread AI so the chat shell stays a smaller initial download.
+const AiChat = lazy(() =>
+  import('./AiChat').then((module) => ({ default: module.AiChat }))
+);
 
 export default function ChatLayout() {
   const { chatId } = useParams<{ chatId?: string }>();
@@ -259,7 +264,19 @@ export default function ChatLayout() {
             </div>
           ) : isDesktop && isAiRoute ? (
             /* Desktop: AI view in right pane — sidebar still visible */
-            <AiChat variant="pane" onClose={() => navigate('/chats')} />
+            <Suspense
+              fallback={
+                <div
+                  className="flex h-full items-center justify-center"
+                  role="status"
+                  aria-label="Loading Thread AI"
+                >
+                  <div className="h-8 w-8 animate-pulse rounded-full border-2 border-thread-soft border-t-thread-accent-2" />
+                </div>
+              }
+            >
+              <AiChat variant="pane" onClose={() => navigate('/chats')} />
+            </Suspense>
           ) : isDesktop && isNewChatRoute ? (
             /* Desktop: New-chat search in right pane — sidebar still visible */
             <NewChatContent

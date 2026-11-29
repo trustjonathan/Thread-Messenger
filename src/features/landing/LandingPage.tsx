@@ -31,22 +31,22 @@ const features = [
   {
     icon: MessageCircle,
     title: 'Text messaging',
-    text: 'Send and read text conversations in a focused interface.',
+    text: 'Send and read text conversations in a focused interface, with a 2,000-character limit.',
   },
   {
     icon: Search,
     title: 'Username lookup',
-    text: 'Find people by their exact Thread username.',
+    text: 'Find people by their exact Thread username, or share a personal invite link.',
   },
   {
     icon: UsersRound,
     title: 'Groups',
-    text: 'Create and manage group conversations.',
+    text: 'Create and manage group conversations with up to 20 members.',
   },
   {
     icon: Bot,
     title: 'Thread AI',
-    text: 'Ask Thread AI for help from inside the app.',
+    text: 'Ask Thread AI for help inside the app. There is currently no in-app quota or cooldown.',
   },
   {
     icon: ShieldCheck,
@@ -56,7 +56,22 @@ const features = [
   {
     icon: Download,
     title: 'Install on your device',
-    text: 'Use Thread through supported desktop and mobile browsers.',
+    text: 'Install Thread as a PWA in supported desktop and mobile browsers.',
+  },
+  {
+    icon: Check,
+    title: 'Message controls',
+    text: 'Edit a sent message within 15 minutes, delete it for everyone, and use read-once in 1:1 chats.',
+  },
+  {
+    icon: MessageCircle,
+    title: 'Delivery states',
+    text: 'See sending, sent, delivered and read states on your messages.',
+  },
+  {
+    icon: Download,
+    title: 'Offline queue',
+    text: 'Recent chats are cached and outgoing messages can queue until you reconnect.',
   },
 ];
 
@@ -67,7 +82,15 @@ const faqs = [
   },
   {
     question: 'Can I change my username?',
-    answer: 'The Terms of Use explain your account and username rules.',
+    answer: 'Your username is chosen once when you sign up and cannot be changed in the app. Your display name is editable in settings.',
+  },
+  {
+    question: 'Can I edit or delete messages?',
+    answer: 'You can edit a sent message within 15 minutes and delete your own messages for everyone in the conversation.',
+  },
+  {
+    question: 'Does Thread AI have a quota?',
+    answer: 'Thread AI currently has no in-app quota or cooldown. Features may change as Thread is a free beta.',
   },
   {
     question: 'Can I install Thread?',
@@ -126,7 +149,7 @@ export default function LandingPage() {
                 className="h-auto w-full"
               />
             </div>
-            <figcaption className="mt-3 text-center text-xs leading-5 text-slate-500 dark:text-slate-400">
+            <figcaption className="mt-3 text-center text-xs leading-5 text-slate-600 dark:text-slate-400">
               Messages are not end-to-end encrypted.{' '}
               <Link className="font-semibold underline" to="/privacy">Read our privacy details.</Link>
             </figcaption>
@@ -140,19 +163,34 @@ export default function LandingPage() {
               The same chat list and conversation workspace you use in the app.
             </p>
           </div>
-          <figure className="mt-8 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-300/40 dark:border-slate-800 dark:bg-slate-900 dark:shadow-black/30">
-            <img
-              src="/thread-chat-list.png"
-              alt="Screenshot of the Thread desktop chat list and conversation workspace"
-              width="1440"
-              height="900"
-              loading="lazy"
-              className="h-auto w-full"
-            />
-            <figcaption className="border-t border-slate-200 px-4 py-3 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-300">
-              Thread chat list and messaging workspace
-            </figcaption>
-          </figure>
+          <div className="mt-8 grid gap-6 md:grid-cols-[minmax(0,1fr)_240px]">
+            <figure className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-300/40 dark:border-slate-800 dark:bg-slate-900 dark:shadow-black/30">
+              <img
+                src="/screenshots/thread-chat-list-light.png"
+                alt="Screenshot of the current Thread desktop chat list and conversation workspace"
+                width="1440"
+                height="900"
+                loading="lazy"
+                className="h-auto w-full"
+              />
+              <figcaption className="border-t border-slate-200 px-4 py-3 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-300">
+                Thread chat list and messaging workspace
+              </figcaption>
+            </figure>
+            <figure className="mx-auto w-full max-w-[240px] overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-300/40 dark:border-slate-800 dark:bg-slate-900 dark:shadow-black/30">
+              <img
+                src="/screenshots/thread-chat-mobile-light.png"
+                alt="Screenshot of Thread on a mobile phone"
+                width="390"
+                height="844"
+                loading="lazy"
+                className="h-auto w-full"
+              />
+              <figcaption className="border-t border-slate-200 px-4 py-3 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-300">
+                Thread on mobile
+              </figcaption>
+            </figure>
+          </div>
         </section>
 
         <section data-reveal className="border-y border-indigo-100 bg-indigo-50 px-4 py-12 dark:border-indigo-950 dark:bg-indigo-950/30 sm:px-6 lg:px-8">
@@ -165,23 +203,20 @@ export default function LandingPage() {
                 Meet Thread Chat
               </h2>
               <p className="mt-2 leading-7 text-slate-600 dark:text-slate-300">
-                Keep conversations going with people nearby, even when internet access is unavailable.
+                An Android companion for nearby conversations when internet access is limited. Thread Chat is in beta — learn about its current build before installing.
               </p>
             </div>
             <div className="flex flex-col gap-3 sm:items-start">
-              <a
-                href="https://github.com/trustjonathan/Thread-Messenger/releases/latest/download/app-universal-debug.apk"
+              <Link
+                to="/t-chat"
                 className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 dark:focus:ring-offset-slate-950"
               >
                 <Download className="h-5 w-5" aria-hidden="true" />
-                Download Thread Chat
-              </a>
-              <Link
-                to="/t-chat"
-                className="text-sm font-semibold text-indigo-700 underline underline-offset-2 hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200"
-              >
-                Learn more
+                Explore Thread Chat
               </Link>
+              <p className="text-xs leading-5 text-slate-600 dark:text-slate-300">
+                Beta Android build. Not required to use Thread on the web.
+              </p>
             </div>
           </div>
         </section>
@@ -277,7 +312,7 @@ export default function LandingPage() {
               </p>
               <Link
                 to="/signin"
-                className="mt-6 inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-indigo-500 px-5 font-semibold text-white transition hover:bg-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-300 focus:ring-offset-2 focus:ring-offset-slate-950"
+                className="mt-6 inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-300 focus:ring-offset-2 focus:ring-offset-slate-950"
               >
                 Get started
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
