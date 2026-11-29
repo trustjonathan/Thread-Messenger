@@ -5,8 +5,11 @@ import {
   getAuthorizedImagePaths,
   getOrCreateDirectConversation,
   getStorageUsage,
+  loadMessages,
   markImageOpened,
+  newClientId,
   prepareImageUpload,
+  sendMessage,
 } from '../../src/lib/api';
 import {
   createAuthenticatedClient,
@@ -30,6 +33,7 @@ describe('Image storage real-stack contract', { timeout: 90000, hookTimeout: 900
   let service: SupabaseClient<Database>;
   let userAId: string;
   let userBId: string;
+  let userCId: string;
   let conversationId: string;
 
   beforeAll(async () => {
@@ -55,6 +59,7 @@ describe('Image storage real-stack contract', { timeout: 90000, hookTimeout: 900
     const c = await signUp('c');
     userAId = a.id;
     userBId = b.id;
+    userCId = c.id;
     clientA = a.client;
     clientB = b.client;
     clientC = c.client;
@@ -163,6 +168,102 @@ describe('Image storage real-stack contract', { timeout: 90000, hookTimeout: 900
     expect(afterBlock.data).toEqual([]);
 
     await clientA.from('blocks').delete().eq('blocked_id', userBId);
+  });
+
+  it('attaches a ready chat-media asset and rejects foreign, wrong-scope, and pending assets', async () => {
+    const prepared = await prepareImageUpload(
+      {
+        bucket: 'chat-media',
+        mimeType: 'image/png',
+        sizeBytes: 100,
+        scopeId: conversationId,
+      },
+      clientA
+    );
+    expect(prepared.error).toBeNull();
+
+    const uploaded = await clientA.storage
+      .from('chat-media')
+      .upload(prepared.data!.path, pngBlob(), { contentType: 'image/png' });
+    expect(uploaded.error).toBeNull();
+    expect((await finalizeImageUpload(prepared.data!.assetId, clientA)).error).toBeNull();
+
+    const sent = await sendMessage(
+      {
+        conversationId,
+        body: 'Image',
+        clientId: newClientId(),
+        imageAssetId: prepared.data!.assetId,
+      },
+      clientA
+    );
+    expect(sent.error).toBeNull();
+    expect(sent.data?.imageAssetId).toBe(prepared.data!.assetId);
+
+    const loaded = await loadMessages({ conversationId, limit: 50 }, clientB);
+    expect(loaded.error).toBeNull();
+    expect(loaded.data?.messages.some((m) => m.imageAssetId === prepared.data!.assetId)).toBe(true);
+
+    const foreign = await sendMessage(
+      {
+        conversationId,
+        body: 'Image',
+        clientId: newClientId(),
+        imageAssetId: prepared.data!.assetId,
+      },
+      clientB
+    );
+    expect(foreign.error?.code).toBe('VALIDATION_ERROR');
+
+    const otherConversation = await getOrCreateDirectConversation(userCId, clientA);
+    expect(otherConversation.error).toBeNull();
+    const wrongScope = await prepareImageUpload(
+      {
+        bucket: 'chat-media',
+        mimeType: 'image/png',
+        sizeBytes: 100,
+        scopeId: otherConversation.data!,
+      },
+      clientA
+    );
+    expect(wrongScope.error).toBeNull();
+    const wrongScopeUpload = await clientA.storage
+      .from('chat-media')
+      .upload(wrongScope.data!.path, pngBlob(), { contentType: 'image/png' });
+    expect(wrongScopeUpload.error).toBeNull();
+    expect((await finalizeImageUpload(wrongScope.data!.assetId, clientA)).error).toBeNull();
+
+    const wrongScopeSend = await sendMessage(
+      {
+        conversationId,
+        body: 'Image',
+        clientId: newClientId(),
+        imageAssetId: wrongScope.data!.assetId,
+      },
+      clientA
+    );
+    expect(wrongScopeSend.error?.code).toBe('VALIDATION_ERROR');
+
+    const pending = await prepareImageUpload(
+      {
+        bucket: 'chat-media',
+        mimeType: 'image/png',
+        sizeBytes: 100,
+        scopeId: conversationId,
+      },
+      clientA
+    );
+    expect(pending.error).toBeNull();
+    const pendingSend = await sendMessage(
+      {
+        conversationId,
+        body: 'Image',
+        clientId: newClientId(),
+        imageAssetId: pending.data!.assetId,
+      },
+      clientA
+    );
+    expect(pendingSend.error?.code).toBe('VALIDATION_ERROR');
   });
 
   it('marks the previous avatar deleted when replace_avatar is called', async () => {

@@ -28,6 +28,8 @@ import { GroupHeader } from '@/features/chat/components/GroupHeader';
 import { GroupSettingsDrawer } from '@/features/chat/components/GroupSettingsDrawer';
 import { MessageActions } from '@/components/chat/MessageActions';
 import { MessageStatus, type MessageStatusState } from '@/components/chat/MessageStatus';
+import { ChatAttachmentControl } from '@/features/chat/components/ChatAttachmentControl';
+import { ChatImage } from '@/features/chat/components/ChatImage';
 import { DateSeparator } from '@/features/chat/components/DateSeparator';
 import { ReportModal } from '@/features/chat/components/ReportModal';
 import { BlockModal } from '@/features/chat/components/BlockModal';
@@ -65,6 +67,7 @@ interface ChatMessage {
   createdAt: string;
   editedAt?: string | null;
   isReadOnce?: boolean;
+  imageAssetId?: string | null;
   status: 'sending' | 'sent' | 'failed';
   errorCode?: string;
 }
@@ -88,6 +91,7 @@ function toChatMessage(message: Message): ChatMessage {
     createdAt: message.createdAt,
     editedAt: message.editedAt ?? null,
     isReadOnce: message.isReadOnce ?? false,
+    imageAssetId: message.imageAssetId ?? null,
     status: 'sent',
   };
 }
@@ -111,6 +115,8 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
   const [isLoadingMessages, setIsLoadingMessages] = useState(true);
   const [isLoadingEarlier, setIsLoadingEarlier] = useState(false);
   const [inputBody, setInputBody] = useState('');
+  const [attachedImageAssetId, setAttachedImageAssetId] = useState<string | null>(null);
+  const [isAttaching, setIsAttaching] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isReportOpen, setIsReportOpen] = useState(false);
   const [isBlockOpen, setIsBlockOpen] = useState(false);
@@ -147,6 +153,12 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
     setLastReadAt(conversation?.lastReadAt ?? null);
     setOpenMessageActionsId(null);
   }, [chatId, conversation?.lastDeliveredAt, conversation?.lastReadAt]);
+
+  // A draft attachment belongs to one conversation and never carries over.
+  useEffect(() => {
+    setAttachedImageAssetId(null);
+    setIsAttaching(false);
+  }, [chatId]);
 
   const closeMessageActions = useCallback(() => setOpenMessageActionsId(null), []);
 
@@ -525,11 +537,13 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
 
     let targetClientId: string;
     let targetBody: string;
+    let targetImageAssetId: string | null = null;
     let sendAsReadOnce = false;
 
     if (messageToSend) {
       targetClientId = messageToSend.clientId;
       targetBody = messageToSend.body;
+      targetImageAssetId = messageToSend.imageAssetId ?? null;
       sendAsReadOnce = messageToSend.isReadOnce ?? false;
 
       setMessages((prev) =>
@@ -541,13 +555,15 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
       );
     } else {
       const trimmed = inputBody.trim();
-      if (!trimmed || trimmed.length > 2000) return;
+      targetImageAssetId = attachedImageAssetId;
+      targetBody = trimmed || (targetImageAssetId ? 'Image' : '');
+      if (!targetBody || targetBody.length > 2000 || isAttaching) return;
 
       targetClientId = newClientId();
-      targetBody = trimmed;
       sendAsReadOnce = isReadOnce && !groupTitle && conversation?.kind !== 'group';
       setIsReadOnce(false);
       setInputBody('');
+      setAttachedImageAssetId(null);
       if (textareaRef.current) {
         textareaRef.current.style.height = 'auto';
         textareaRef.current.style.overflowY = 'hidden';
@@ -564,6 +580,7 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
         createdAt: new Date().toISOString(),
         editedAt: null,
         isReadOnce: sendAsReadOnce,
+        imageAssetId: targetImageAssetId,
         status: 'sending',
       };
 
@@ -576,6 +593,7 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
         body: targetBody,
         clientId: targetClientId,
         isReadOnce: sendAsReadOnce,
+        imageAssetId: targetImageAssetId,
       });
 
       if (res?.error) {
@@ -597,6 +615,7 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
                   createdAt: res.data.createdAt,
                   editedAt: res.data.editedAt ?? null,
                   isReadOnce: res.data.isReadOnce ?? sendAsReadOnce,
+                  imageAssetId: res.data.imageAssetId ?? targetImageAssetId,
                   errorCode: undefined,
                 }
               : m
@@ -685,7 +704,8 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
     groupTitle || otherUser?.displayName || otherUser?.username || 'Chat';
   const otherUsername = otherUser?.username;
   const charCount = inputBody.length;
-  const isSendDisabled = inputBody.trim().length === 0 || charCount > 2000;
+  const isSendDisabled =
+    (inputBody.trim().length === 0 && !attachedImageAssetId) || charCount > 2000 || isAttaching;
 
   const getMessageStatus = (message: ChatMessage): MessageStatusState => {
     if (message.status === 'sending') return 'sending';
@@ -966,7 +986,15 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
                       : 'thread-bubble-other bg-thread-bubble-theirs text-thread-bubble-theirs-text'
                   } ${canOpenActions ? 'cursor-pointer transition-transform hover:-translate-y-px focus:outline-none focus-visible:ring-2 focus-visible:ring-thread-accent-2' : ''}`}
                 >
-                  {msg.body}
+                  {msg.imageAssetId && (
+                    <ChatImage
+                      assetId={msg.imageAssetId}
+                      alt={msg.body === 'Image' ? 'Image attachment' : `Image attached to ${msg.body}`}
+                      markOpened={!isOwn && !!msg.id}
+                      className="mb-1 max-h-72"
+                    />
+                  )}
+                  {!(msg.imageAssetId && msg.body === 'Image') && msg.body}
                 </div>
 
                 {canOpenActions && (
@@ -1023,6 +1051,12 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
             <label htmlFor="composer-message-input" className="sr-only">
               Message
             </label>
+            <ChatAttachmentControl
+              conversationId={chatId}
+              assetId={attachedImageAssetId}
+              onChange={setAttachedImageAssetId}
+              onUploadingChange={setIsAttaching}
+            />
             <textarea
               id="composer-message-input"
               ref={textareaRef}

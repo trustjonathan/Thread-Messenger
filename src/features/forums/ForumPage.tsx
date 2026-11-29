@@ -13,7 +13,11 @@ import {
   ArrowLeft,
   Check,
   ChevronDown,
+  Image as ImageIcon,
+  LogIn,
+  LogOut,
   MessageCircle,
+  MoreVertical,
   RefreshCw,
   Share2,
   Trash2,
@@ -58,6 +62,8 @@ const secondaryButton =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-thread-border bg-thread-surface px-4 font-semibold text-thread-text transition hover:bg-thread-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-thread-accent-2 focus-visible:ring-offset-2 focus-visible:ring-offset-thread-bg disabled:cursor-not-allowed disabled:opacity-60';
 const fieldClass =
   'w-full rounded-xl border border-thread-border bg-thread-surface px-3 py-2.5 text-sm text-thread-text placeholder:text-thread-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-thread-accent-2 disabled:opacity-60';
+const menuItemClass =
+  'flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm text-thread-text transition hover:bg-thread-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-thread-accent-2 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent';
 
 interface ForumPageProps {
   user: CurrentUser | null;
@@ -249,9 +255,31 @@ export default function ForumPage({ user, authLoading }: ForumPageProps) {
   const [reportReason, setReportReason] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [bannerSaving, setBannerSaving] = useState(false);
+  const [actionsOpen, setActionsOpen] = useState(false);
   const bannerInputRef = useRef<HTMLInputElement>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
 
   const signedIn = Boolean(user?.usernameSet);
+
+  useEffect(() => {
+    if (!actionsOpen) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      if (actionsRef.current && !actionsRef.current.contains(event.target as Node)) {
+        setActionsOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setActionsOpen(false);
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [actionsOpen]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -811,11 +839,18 @@ export default function ForumPage({ user, authLoading }: ForumPageProps) {
         </div>
       </form>
     ) : (
-      <div className="thread-card space-y-2 p-4 sm:p-5">
+      <div className="thread-card space-y-3 p-4 sm:p-5">
         <h2 className="text-base font-bold">Join to post</h2>
         <p className="text-sm leading-6 text-thread-muted">
-          Join this forum to post and comment.
+          Join this forum to post, comment, and attach images.
         </p>
+        <ForumAttachmentControl
+          forumId={forum.id}
+          assetId={null}
+          onChange={() => {}}
+          disabled
+          label="Attach image"
+        />
       </div>
     );
 
@@ -1091,87 +1126,132 @@ export default function ForumPage({ user, authLoading }: ForumPageProps) {
             </Link>
           </div>
 
-          <header className="thread-card relative isolate min-h-40 overflow-hidden md:h-40">
-            <div
-              aria-hidden="true"
-              className="absolute inset-0"
-              style={{ backgroundImage: bannerGradient(forum.slug) }}
+          <div className="relative">
+            <input
+              ref={bannerInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={handleBannerFile}
+              className="hidden"
+              aria-label="Upload forum banner"
+              disabled={bannerSaving || !forum.canManageBanner}
             />
-            <ForumBannerImage
-              assetId={forum.bannerImageAssetId}
-              slug={forum.slug}
-            />
-            <div aria-hidden="true" className="absolute inset-0 bg-thread-surface/60" />
-            <div className="relative flex h-full w-full flex-col justify-between gap-3 p-4 sm:p-5 md:flex-row md:items-end md:justify-between">
-              <div className="flex min-w-0 items-end gap-3">
-                <div
-                  aria-hidden="true"
-                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-thread-border bg-thread-surface/90 text-lg font-bold text-thread-text shadow-thread"
-                >
-                  {forum.name.slice(0, 1).toUpperCase()}
-                </div>
-                <div className="min-w-0">
-                  <h1 className="truncate text-2xl font-bold tracking-tight">{forum.name}</h1>
-                  <p className="font-mono text-xs text-thread-muted">/{forum.slug}</p>
-                  <p className="mt-1 line-clamp-2 text-sm leading-5 text-thread-text">{forum.description}</p>
-                  <p className="mt-1 flex items-center gap-2 text-xs text-thread-muted">
-                    <Users className="h-4 w-4" aria-hidden="true" />
-                    {forum.memberCount} {forum.memberCount === 1 ? 'member' : 'members'}
-                  </p>
+            <header className="thread-card relative isolate min-h-40 overflow-hidden md:h-40">
+              <div
+                aria-hidden="true"
+                className="absolute inset-0"
+                style={{ backgroundImage: bannerGradient(forum.slug) }}
+              />
+              <ForumBannerImage
+                assetId={forum.bannerImageAssetId}
+                slug={forum.slug}
+              />
+              <div aria-hidden="true" className="absolute inset-0 bg-thread-surface/60" />
+              <div className="relative flex h-full w-full flex-col justify-between gap-3 p-4 sm:p-5 md:flex-row md:items-end md:justify-between">
+                <div className="flex min-w-0 items-end gap-3">
+                  <div
+                    aria-hidden="true"
+                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-thread-border bg-thread-surface/90 text-lg font-bold text-thread-text shadow-thread"
+                  >
+                    {forum.name.slice(0, 1).toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <h1 className="truncate text-2xl font-bold tracking-tight">{forum.name}</h1>
+                    <p className="font-mono text-xs text-thread-muted">/{forum.slug}</p>
+                    <p className="mt-1 line-clamp-2 text-sm leading-5 text-thread-text">{forum.description}</p>
+                    <p className="mt-1 flex items-center gap-2 text-xs text-thread-muted">
+                      <Users className="h-4 w-4" aria-hidden="true" />
+                      {forum.memberCount} {forum.memberCount === 1 ? 'member' : 'members'}
+                    </p>
+                  </div>
                 </div>
               </div>
+            </header>
 
-              <div className="flex shrink-0 flex-wrap gap-2">
-                {forum.canManageBanner && (
-                  <>
-                    <input
-                      ref={bannerInputRef}
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      onChange={handleBannerFile}
-                      className="hidden"
-                      aria-label="Upload forum banner"
-                      disabled={bannerSaving}
-                    />
+            <div className="absolute right-4 top-4 z-30" ref={actionsRef}>
+              <button
+                type="button"
+                onClick={() => setActionsOpen((open) => !open)}
+                aria-label="Forum actions"
+                aria-expanded={actionsOpen}
+                aria-haspopup="menu"
+                className="thread-focus-ring flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-thread-border bg-thread-surface/90 p-2 text-thread-text shadow-thread transition hover:bg-thread-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-thread-accent-2"
+              >
+                <MoreVertical className="h-5 w-5" aria-hidden="true" />
+              </button>
+
+              {actionsOpen && (
+                <div
+                  className="thread-glass thread-animate-pop absolute right-0 top-full mt-2 w-56 rounded-2xl py-1.5"
+                  role="menu"
+                  aria-label="Forum actions"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setActionsOpen(false);
+                      bannerInputRef.current?.click();
+                    }}
+                    disabled={bannerSaving || !forum.canManageBanner}
+                    title={
+                      forum.canManageBanner
+                        ? undefined
+                        : 'Only forum moderators can upload a banner.'
+                    }
+                    className={menuItemClass}
+                  >
+                    <ImageIcon className="h-4 w-4 shrink-0 text-thread-accent-2" aria-hidden="true" />
+                    <span>{forum.bannerImageAssetId ? 'Replace banner' : 'Upload banner'}</span>
+                  </button>
+                  {forum.canManageBanner && forum.bannerImageAssetId && (
                     <button
                       type="button"
-                      onClick={() => bannerInputRef.current?.click()}
+                      role="menuitem"
+                      onClick={() => {
+                        setActionsOpen(false);
+                        void handleBannerRemove();
+                      }}
                       disabled={bannerSaving}
-                      className={secondaryButton}
+                      className={menuItemClass}
                     >
-                      {bannerSaving
-                        ? 'Saving…'
-                        : forum.bannerImageAssetId
-                          ? 'Replace banner'
-                          : 'Upload banner'}
+                      <Trash2 className="h-4 w-4 shrink-0 text-thread-accent-2" aria-hidden="true" />
+                      <span>Remove banner</span>
                     </button>
-                    {forum.bannerImageAssetId && (
-                      <button
-                        type="button"
-                        onClick={handleBannerRemove}
-                        disabled={bannerSaving}
-                        className={secondaryButton}
-                      >
-                        Remove banner
-                      </button>
+                  )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setActionsOpen(false);
+                      void handleShare();
+                    }}
+                    className={menuItemClass}
+                  >
+                    <Share2 className="h-4 w-4 shrink-0 text-thread-accent-2" aria-hidden="true" />
+                    <span>Share</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setActionsOpen(false);
+                      void handleMembership();
+                    }}
+                    disabled={busy}
+                    className={menuItemClass}
+                  >
+                    {forum.isMember ? (
+                      <LogOut className="h-4 w-4 shrink-0 text-thread-accent-2" aria-hidden="true" />
+                    ) : (
+                      <LogIn className="h-4 w-4 shrink-0 text-thread-accent-2" aria-hidden="true" />
                     )}
-                  </>
-                )}
-                <button type="button" onClick={handleShare} className={secondaryButton}>
-                  <Share2 className="h-4 w-4" aria-hidden="true" />
-                  Share
-                </button>
-                <button
-                  type="button"
-                  onClick={handleMembership}
-                  disabled={busy}
-                  className={forum.isMember ? secondaryButton : primaryButton}
-                >
-                  {forum.isMember ? 'Leave forum' : 'Join forum'}
-                </button>
-              </div>
+                    <span>{forum.isMember ? 'Leave forum' : 'Join forum'}</span>
+                  </button>
+                </div>
+              )}
             </div>
-          </header>
+          </div>
 
           {actionError && (
             <div role="alert" className="flex items-center gap-2 rounded-xl border border-thread-border bg-thread-surface px-3 py-2 text-sm text-thread-text">

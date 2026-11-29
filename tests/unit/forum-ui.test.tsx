@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { ForumAttachmentControl } from '../../src/features/forums/components/ForumAttachmentControl';
 import { ForumAuthor } from '../../src/features/forums/components/ForumAuthor';
 import { ForumMobileTabs } from '../../src/features/forums/components/ForumMobileTabs';
 
@@ -44,6 +45,21 @@ describe('forum author presentation', () => {
     );
     expect(html).toContain('>You<');
     expect(html).not.toContain('Thread member');
+  });
+});
+
+describe('forum image controls', () => {
+  it('keeps the attach button visible but disabled when uploads are not allowed', () => {
+    const html = renderToStaticMarkup(
+      <ForumAttachmentControl
+        forumId="11111111-1111-1111-1111-111111111111"
+        assetId={null}
+        onChange={() => {}}
+        disabled
+      />
+    );
+    expect(html).toContain('Attach image');
+    expect(html).toContain('disabled');
   });
 });
 

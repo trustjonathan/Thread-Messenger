@@ -82,10 +82,13 @@ test.describe('Forum image uploads', () => {
     await signInAsMockMember(page);
     await page.goto(ROUTES.forum('development'));
 
-    await expect(page.getByRole('button', { name: 'Upload banner' })).toBeVisible();
+    await page.getByRole('button', { name: 'Forum actions' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Upload banner' })).toBeVisible();
     await page.getByLabel('Upload forum banner').setInputFiles(PNG_FILE);
-    await expect(page.getByRole('button', { name: 'Replace banner' })).toBeVisible();
     await expect(page.getByRole('status').getByText('Forum banner updated.')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Forum actions' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Replace banner' })).toBeVisible();
 
     const banner = page.locator('header img[src^="data:image/png"]');
     await expect(banner).toBeVisible();

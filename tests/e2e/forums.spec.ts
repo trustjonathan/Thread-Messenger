@@ -95,7 +95,8 @@ test.describe('Forums UI', () => {
 
     await SELECTORS.forum.signInToJoin(page).click();
     await expect(SELECTORS.forum.heading(page, 'Development')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Leave forum' })).toBeVisible();
+    await SELECTORS.forum.actionsMenu(page).click();
+    await expect(SELECTORS.forum.leaveButton(page)).toBeVisible();
     await expect
       .poll(() => page.evaluate((key) => localStorage.getItem(key), PENDING_FORUM_KEY))
       .toBeNull();
@@ -126,13 +127,18 @@ test.describe('Forums UI', () => {
     await page.goto(ROUTES.forum('development'));
 
     await expect(SELECTORS.forum.heading(page, 'Development')).toBeVisible();
+    await SELECTORS.forum.actionsMenu(page).click();
     await expect(SELECTORS.forum.leaveButton(page)).toBeVisible();
 
     await SELECTORS.forum.leaveButton(page).click();
+    await SELECTORS.forum.actionsMenu(page).click();
     await expect(SELECTORS.forum.joinButton(page)).toBeVisible();
     await expect(page.getByText('You left the forum.')).toBeVisible();
     await SELECTORS.forum.joinButton(page).click();
+
+    await SELECTORS.forum.actionsMenu(page).click();
     await expect(SELECTORS.forum.leaveButton(page)).toBeVisible();
+    await page.keyboard.press('Escape');
 
     await SELECTORS.forum.postTitle(page).fill('Forum UI update');
     await SELECTORS.forum.postBody(page).fill('Checking the signed-in flow.');
@@ -148,6 +154,7 @@ test.describe('Forums UI', () => {
     await post.getByRole('button', { name: 'Reply' }).click();
     await expect(post.getByText('Looks good.')).toBeVisible();
 
+    await SELECTORS.forum.actionsMenu(page).click();
     await SELECTORS.forum.shareButton(page).click();
     const copied = await page.evaluate(
       () => (window as unknown as { __copiedText: string }).__copiedText

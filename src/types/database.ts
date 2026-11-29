@@ -162,6 +162,7 @@ export type Database = {
           created_at: string
           edited_at: string | null
           id: string
+          image_asset_id: string | null
           is_read_once: boolean
           sender_id: string
         }
@@ -172,6 +173,7 @@ export type Database = {
           created_at?: string
           edited_at?: string | null
           id?: string
+          image_asset_id?: string | null
           is_read_once?: boolean
           sender_id: string
         }
@@ -182,6 +184,7 @@ export type Database = {
           created_at?: string
           edited_at?: string | null
           id?: string
+          image_asset_id?: string | null
           is_read_once?: boolean
           sender_id?: string
         }
@@ -191,6 +194,13 @@ export type Database = {
             columns: ["conversation_id"]
             isOneToOne: false
             referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messages_image_asset_id_fkey"
+            columns: ["image_asset_id"]
+            isOneToOne: false
+            referencedRelation: "image_assets"
             referencedColumns: ["id"]
           },
           {
@@ -691,6 +701,7 @@ export type Database = {
           created_at: string
           edited_at: string | null
           id: string
+          image_asset_id: string | null
           is_read_once: boolean
           sender_id: string
         }
@@ -740,7 +751,13 @@ export type Database = {
         }[]
       }
       send_message: {
-        Args: { p_body: string; p_client_id: string; p_conversation_id: string; p_is_read_once?: boolean }
+        Args: {
+          p_body: string
+          p_client_id: string
+          p_conversation_id: string
+          p_image_asset_id?: string | null
+          p_is_read_once?: boolean
+        }
         Returns: {
           body: string
           client_id: string
@@ -748,6 +765,7 @@ export type Database = {
           created_at: string
           edited_at: string | null
           id: string
+          image_asset_id: string | null
           is_read_once: boolean
           sender_id: string
         }

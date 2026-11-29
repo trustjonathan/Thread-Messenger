@@ -420,7 +420,7 @@ export async function loadMessages(
   try {
     let query = client
       .from('messages')
-      .select('id, conversation_id, sender_id, client_id, body, created_at, edited_at, is_read_once')
+      .select('id, conversation_id, sender_id, client_id, body, created_at, edited_at, is_read_once, image_asset_id')
       .eq('conversation_id', params.conversationId)
       .order('created_at', { ascending: false })
       .order('id', { ascending: false })
@@ -457,6 +457,7 @@ export async function loadMessages(
       createdAt: r.created_at,
       editedAt: r.edited_at,
       isReadOnce: r.is_read_once,
+      imageAssetId: r.image_asset_id ?? null,
     }));
 
     const last = messages[messages.length - 1];
@@ -493,7 +494,13 @@ export async function loadMessages(
 }
 
 async function queueMessageAfterNetworkFailure(
-  params: { conversationId: string; body: string; clientId: string; isReadOnce?: boolean },
+  params: {
+    conversationId: string;
+    body: string;
+    clientId: string;
+    isReadOnce?: boolean;
+    imageAssetId?: string | null;
+  },
   client: SupabaseClient<Database>,
   error: unknown
 ): Promise<ApiResult<Message>> {
@@ -512,6 +519,7 @@ async function queueMessageAfterNetworkFailure(
       body: params.body,
       createdAt: new Date().toISOString(),
       isReadOnce: params.isReadOnce ?? false,
+      imageAssetId: params.imageAssetId ?? null,
     });
     return { data: queued, error: null };
   } catch (cacheError) {
@@ -530,6 +538,7 @@ export async function sendMessage(
     body: string;
     clientId: string;
     isReadOnce?: boolean;
+    imageAssetId?: string | null;
   },
   client: SupabaseClient<Database> = defaultClient
 ): Promise<ApiResult<Message>> {
@@ -539,6 +548,7 @@ export async function sendMessage(
       p_body: params.body,
       p_client_id: params.clientId,
       p_is_read_once: params.isReadOnce ?? false,
+      p_image_asset_id: params.imageAssetId ?? null,
     });
 
     if (error) {
@@ -554,6 +564,7 @@ export async function sendMessage(
       createdAt: data.created_at,
       editedAt: data.edited_at,
       isReadOnce: data.is_read_once,
+      imageAssetId: data.image_asset_id ?? null,
     };
     const user = await getLocalSessionUser(client);
     if (user) {
@@ -610,6 +621,7 @@ async function runQueuedMessageSync(
         p_body: queued.body,
         p_client_id: queued.clientId,
         p_is_read_once: queued.isReadOnce ?? false,
+        p_image_asset_id: queued.imageAssetId ?? null,
       });
 
       if (error) {
@@ -707,6 +719,7 @@ export async function editMessage(
       createdAt: data.created_at,
       editedAt: data.edited_at,
       isReadOnce: data.is_read_once,
+      imageAssetId: data.image_asset_id ?? null,
     };
     const user = await getLocalSessionUser(client);
     if (user) {
@@ -931,6 +944,7 @@ function mapMessageRow(raw: Partial<MessageRow> | null | undefined): Message | n
     createdAt: raw.created_at,
     editedAt: raw.edited_at ?? null,
     isReadOnce: raw.is_read_once ?? false,
+    imageAssetId: raw.image_asset_id ?? null,
   };
 }
 

@@ -70,7 +70,7 @@ test.describe('Forum screenshots', () => {
       test(`forum signed-in ${viewport.name} ${scheme}`, async ({ page }) => {
         await preparePage(page, viewport.width, viewport.height, scheme, true);
         await page.goto('/f/development');
-        await expect(page.getByRole('button', { name: 'Leave forum' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Forum actions' })).toBeVisible();
         await page.waitForTimeout(700);
         await expectNoHorizontalOverflow(page);
 

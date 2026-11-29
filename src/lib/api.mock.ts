@@ -411,8 +411,19 @@ export async function sendMessage(params: {
   body: string;
   clientId: string;
   isReadOnce?: boolean;
+  imageAssetId?: string | null;
 }): Promise<ApiResult<Message>> {
   await simulateLatency();
+
+  if (
+    params.imageAssetId &&
+    !isReadyChatMedia(params.imageAssetId, params.conversationId)
+  ) {
+    return {
+      data: null,
+      error: { code: 'VALIDATION_ERROR', message: 'Invalid image attachment.' },
+    };
+  }
 
   // Test error UI triggers for builders
   if (params.body.includes('/fail-rate')) {
@@ -445,6 +456,7 @@ export async function sendMessage(params: {
     createdAt: new Date().toISOString(),
     editedAt: null,
     isReadOnce: params.isReadOnce ?? false,
+    imageAssetId: params.imageAssetId ?? null,
   };
 
   mockStore.messages.push(newMsg);
@@ -999,6 +1011,17 @@ function isReadyForumImage(assetId: string, forumId: string): boolean {
       asset.kind === 'forumImage' &&
       asset.status === 'ready' &&
       asset.scopeId === forumId
+  );
+}
+
+function isReadyChatMedia(assetId: string, conversationId: string): boolean {
+  const asset = mockImageStore.assets.get(assetId);
+  return Boolean(
+    asset &&
+      asset.ownerId === mockStore.currentUserId &&
+      asset.kind === 'chatMedia' &&
+      asset.status === 'ready' &&
+      asset.scopeId === conversationId
   );
 }
 

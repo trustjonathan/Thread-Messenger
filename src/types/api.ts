@@ -71,6 +71,8 @@ export interface Message {
   createdAt: string;
   editedAt?: string | null;
   isReadOnce?: boolean;
+  /** Optional chat-media asset attached to this message. */
+  imageAssetId?: string | null;
   deliveryStatus?: 'queued' | 'failed';
 }
 

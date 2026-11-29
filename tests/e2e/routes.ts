@@ -107,6 +107,18 @@ export const SELECTORS = {
       page.getByRole('textbox', { name: 'Message', exact: true }),
     sendButton: (page: Page) =>
       page.getByRole('button', { name: 'Send message' }),
+    attachImageInput: (page: Page) =>
+      page.getByLabel('Chat image upload'),
+    attachImageButton: (page: Page) =>
+      page.getByRole('button', { name: 'Attach image' }),
+    attachedImageChip: (page: Page) =>
+      page.getByRole('group', { name: 'Attached image' }),
+    attachedImagePreview: (page: Page) =>
+      page.getByRole('img', { name: 'Selected chat image' }),
+    removeAttachedImageButton: (page: Page) =>
+      page.getByRole('button', { name: 'Remove attached image' }),
+    sentChatImage: (page: Page, alt = 'Image attachment') =>
+      page.getByRole('img', { name: alt }),
     sendingIndicator: (page: Page) =>
       page.getByRole('img', { name: 'Sending' }),
     sentIndicator: (page: Page) =>
@@ -181,10 +193,12 @@ export const SELECTORS = {
       page.getByRole('heading', { name: 'Forum unavailable', level: 1 }),
     browseForums: (page: Page) =>
       page.getByRole('link', { name: 'Browse forums' }).first(),
+    actionsMenu: (page: Page) =>
+      page.getByRole('button', { name: 'Forum actions' }),
     joinButton: (page: Page) =>
-      page.getByRole('button', { name: 'Join forum' }),
+      page.getByRole('menuitem', { name: 'Join forum' }),
     leaveButton: (page: Page) =>
-      page.getByRole('button', { name: 'Leave forum' }),
+      page.getByRole('menuitem', { name: 'Leave forum' }),
     postTitle: (page: Page) =>
       page.getByRole('textbox', { name: 'Post title' }),
     postBody: (page: Page) =>
@@ -194,7 +208,7 @@ export const SELECTORS = {
     postsRegion: (page: Page) =>
       page.getByRole('region', { name: 'Posts' }),
     shareButton: (page: Page) =>
-      page.getByRole('button', { name: 'Share' }),
+      page.getByRole('menuitem', { name: 'Share' }),
   },
 
   settings: {

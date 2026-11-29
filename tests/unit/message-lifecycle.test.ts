@@ -37,6 +37,7 @@ const messageRow = {
   created_at: '2026-11-28T10:00:00.000Z',
   edited_at: '2026-11-28T10:05:00.000Z',
   is_read_once: true,
+  image_asset_id: null,
 };
 
 function createClient(result: unknown, userId: string | null = null): {
@@ -73,8 +74,31 @@ describe('message lifecycle client wrappers', () => {
       p_body: 'Edited body',
       p_client_id: 'client-1',
       p_is_read_once: true,
+      p_image_asset_id: null,
     });
     expect(res.data).toMatchObject({ editedAt: messageRow.edited_at, isReadOnce: true });
+  });
+
+  it('passes a chat image asset through send_message and maps it back', async () => {
+    const { client, rpc } = createClient({ ...messageRow, image_asset_id: 'asset-1' });
+    const res = await sendMessage(
+      {
+        conversationId: 'conversation-1',
+        body: 'Image',
+        clientId: 'client-2',
+        imageAssetId: 'asset-1',
+      },
+      client
+    );
+
+    expect(rpc).toHaveBeenCalledWith('send_message', {
+      p_conversation_id: 'conversation-1',
+      p_body: 'Image',
+      p_client_id: 'client-2',
+      p_is_read_once: false,
+      p_image_asset_id: 'asset-1',
+    });
+    expect(res.data?.imageAssetId).toBe('asset-1');
   });
 
   it('calls mark_delivered with the conversation id', async () => {

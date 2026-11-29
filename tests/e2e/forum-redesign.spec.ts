@@ -96,8 +96,10 @@ test.describe('Forum redesign', () => {
     await expect(tab(page, 'Create')).toHaveAttribute('aria-selected', 'true');
     await expect(SELECTORS.forum.postTitle(page)).toBeVisible();
 
+    await SELECTORS.forum.actionsMenu(page).click();
     await SELECTORS.forum.leaveButton(page).click();
     await expect(tablist).toHaveCount(0);
+    await SELECTORS.forum.actionsMenu(page).click();
     await expect(SELECTORS.forum.joinButton(page)).toBeVisible();
   });
 
@@ -158,6 +160,7 @@ test.describe('Forum redesign', () => {
     );
     await expect(shareMessage).toHaveCount(0);
 
+    await SELECTORS.forum.actionsMenu(page).click();
     await SELECTORS.forum.shareButton(page).click();
     await expect(page.getByRole('status').getByText('Copied', { exact: true })).toBeVisible();
     await expect(shareMessage).toHaveCount(0);
