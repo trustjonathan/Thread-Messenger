@@ -140,7 +140,76 @@ BEGIN
   END LOOP;
 END $$;
 
--- 5. No forum table is published to Realtime.
+-- 5. Forum author display RPCs expose exactly the three presentation fields.
+DO $$
+DECLARE
+  v_name text;
+  v_signature text;
+  v_expected text[];
+  v_actual text[];
+BEGIN
+  FOR v_name, v_signature, v_expected IN
+    SELECT * FROM (VALUES
+      (
+        'list_posts'::text,
+        'public.list_posts(uuid, timestamptz, uuid, integer)'::text,
+        ARRAY[
+          'id', 'forum_id', 'author_id', 'title', 'body', 'created_at',
+          'edited_at', 'deleted_at', 'comment_count', 'author_display_name',
+          'author_username', 'author_avatar_seed'
+        ]::text[]
+      ),
+      (
+        'get_post'::text,
+        'public.get_post(uuid)'::text,
+        ARRAY[
+          'id', 'forum_id', 'author_id', 'title', 'body', 'created_at',
+          'edited_at', 'deleted_at', 'comment_count', 'author_display_name',
+          'author_username', 'author_avatar_seed'
+        ]::text[]
+      ),
+      (
+        'create_post'::text,
+        'public.create_post(uuid, text, text)'::text,
+        ARRAY[
+          'id', 'forum_id', 'author_id', 'title', 'body', 'created_at',
+          'edited_at', 'deleted_at', 'comment_count', 'author_display_name',
+          'author_username', 'author_avatar_seed'
+        ]::text[]
+      ),
+      (
+        'list_comments'::text,
+        'public.list_comments(uuid, timestamptz, uuid, integer)'::text,
+        ARRAY[
+          'id', 'post_id', 'author_id', 'body', 'created_at', 'deleted_at',
+          'author_display_name', 'author_username', 'author_avatar_seed'
+        ]::text[]
+      ),
+      (
+        'create_comment'::text,
+        'public.create_comment(uuid, text)'::text,
+        ARRAY[
+          'id', 'post_id', 'author_id', 'body', 'created_at', 'deleted_at',
+          'author_display_name', 'author_username', 'author_avatar_seed'
+        ]::text[]
+      )
+    ) AS expected(name, signature, columns)
+  LOOP
+    SELECT array_agg(a.attname::text ORDER BY a.attnum)
+    INTO v_actual
+    FROM pg_proc p
+    JOIN pg_attribute a ON a.attrelid = p.typrelid
+    WHERE p.oid = to_regprocedure(v_signature)
+      AND a.attnum > 0
+      AND NOT a.attisdropped;
+
+    IF v_actual IS DISTINCT FROM v_expected THEN
+      RAISE EXCEPTION 'TEST FAILED: public.% returns %, expected %', v_name, v_actual, v_expected;
+    END IF;
+  END LOOP;
+END $$;
+
+-- 6. No forum table is published to Realtime.
 DO $$
 DECLARE
   v_count int;

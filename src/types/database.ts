@@ -784,7 +784,10 @@ export type Database = {
       list_posts: {
         Args: { p_cursor_created_at?: string; p_cursor_id?: string; p_forum_id: string; p_limit?: number }
         Returns: {
+          author_avatar_seed: string | null
+          author_display_name: string | null
           author_id: string
+          author_username: string | null
           body: string
           comment_count: number
           created_at: string
@@ -798,7 +801,10 @@ export type Database = {
       get_post: {
         Args: { p_post_id: string }
         Returns: {
+          author_avatar_seed: string | null
+          author_display_name: string | null
           author_id: string
+          author_username: string | null
           body: string
           comment_count: number
           created_at: string
@@ -812,7 +818,10 @@ export type Database = {
       create_post: {
         Args: { p_body: string; p_forum_id: string; p_title: string }
         Returns: {
+          author_avatar_seed: string | null
+          author_display_name: string | null
           author_id: string
+          author_username: string | null
           body: string
           comment_count: number
           created_at: string
@@ -826,7 +835,10 @@ export type Database = {
       list_comments: {
         Args: { p_cursor_created_at?: string; p_cursor_id?: string; p_limit?: number; p_post_id: string }
         Returns: {
+          author_avatar_seed: string | null
+          author_display_name: string | null
           author_id: string
+          author_username: string | null
           body: string
           created_at: string
           deleted_at: string | null
@@ -837,7 +849,10 @@ export type Database = {
       create_comment: {
         Args: { p_body: string; p_post_id: string }
         Returns: {
+          author_avatar_seed: string | null
+          author_display_name: string | null
           author_id: string
+          author_username: string | null
           body: string
           created_at: string
           deleted_at: string | null

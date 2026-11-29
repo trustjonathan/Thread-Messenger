@@ -138,6 +138,9 @@ export interface ForumPost {
   id: string;
   forumId: string;
   authorId: string;
+  authorDisplayName: string | null;
+  authorUsername: string | null;
+  authorAvatarSeed: string | null;
   title: string;
   body: string;
   createdAt: string;
@@ -150,6 +153,9 @@ export interface ForumComment {
   id: string;
   postId: string;
   authorId: string;
+  authorDisplayName: string | null;
+  authorUsername: string | null;
+  authorAvatarSeed: string | null;
   body: string;
   createdAt: string;
   deletedAt: string | null;

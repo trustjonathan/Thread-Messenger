@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 
 const viewports = [
-  { name: '1440x900', width: 1440, height: 900 },
+  { name: '360x640', width: 360, height: 640 },
   { name: '390x844', width: 390, height: 844 },
+  { name: '1280x720', width: 1280, height: 720 },
 ];
 
 const schemes = ['light', 'dark'] as const;
@@ -16,6 +17,9 @@ async function preparePage(
 ) {
   await page.setViewportSize({ width, height });
   await page.emulateMedia({ colorScheme: scheme });
+  await page.addInitScript((theme) => {
+    localStorage.setItem('thread-theme', theme);
+  }, scheme);
 
   if (signedIn) {
     await page.addInitScript(() => {

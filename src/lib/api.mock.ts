@@ -148,7 +148,7 @@ function normalizeMockHandlers(
 }
 
 const mockUsers: UserProfilePreview[] = [
-  { id: '11111111-1111-1111-1111-111111111111', username: 'current_user', displayName: 'Current User' },
+  { id: '11111111-1111-1111-1111-111111111111', username: 'current_user', displayName: 'Current User', avatarSeed: 'moss' },
   { id: '22222222-2222-2222-2222-222222222222', username: 'alice', displayName: 'Alice Smith', avatarSeed: 'basil' },
   { id: '33333333-3333-3333-3333-333333333333', username: 'bob', displayName: 'Bob Jones', avatarSeed: 'cedar' },
   { id: '44444444-4444-4444-4444-444444444444', username: 'charlie', displayName: 'Charlie Brown', avatarSeed: 'dahlia' },
@@ -1033,11 +1033,24 @@ function mapForumSummary(forum: MockForum): ForumSummary {
   };
 }
 
+function forumAuthorFields(authorId: string): Pick<
+  ForumPost,
+  'authorDisplayName' | 'authorUsername' | 'authorAvatarSeed'
+> {
+  const author = mockStore.users.find((user) => user.id === authorId);
+  return {
+    authorDisplayName: author?.displayName ?? null,
+    authorUsername: author?.username ?? null,
+    authorAvatarSeed: author?.avatarSeed ?? null,
+  };
+}
+
 function mapForumPost(post: MockForumPost): ForumPost {
   return {
     id: post.id,
     forumId: post.forumId,
     authorId: post.authorId,
+    ...forumAuthorFields(post.authorId),
     title: post.title,
     body: post.body,
     createdAt: post.createdAt,
@@ -1057,6 +1070,7 @@ function mapForumComment(comment: MockForumComment): ForumComment {
     id: comment.id,
     postId: comment.postId,
     authorId: comment.authorId,
+    ...forumAuthorFields(comment.authorId),
     body: comment.body,
     createdAt: comment.createdAt,
     deletedAt: comment.deletedAt,

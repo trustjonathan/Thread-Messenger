@@ -8,8 +8,10 @@ import {
   joinForum,
   leaveForum,
   listPosts,
+  getPost,
   createPost,
   createComment,
+  listComments,
   deletePost,
   blockUser,
   unblockUser,
@@ -72,6 +74,51 @@ describe('forums contract (mock parity)', () => {
     expect(afterUnblock.data?.items.map((post) => post.id)).toContain('forum-post-alice');
   });
 
+  it('exposes only the three author display fields on posts and comments', async () => {
+    const posts = await listPosts({ forumId: DEVELOPMENT_ID });
+    const alicePost = posts.data?.items.find((post) => post.id === 'forum-post-alice');
+    expect(alicePost?.authorDisplayName).toBe('Alice Smith');
+    expect(alicePost?.authorUsername).toBe('alice');
+    expect(alicePost?.authorAvatarSeed).toBe('basil');
+    expect(Object.keys(alicePost ?? {}).sort()).toEqual([
+      'authorAvatarSeed',
+      'authorDisplayName',
+      'authorId',
+      'authorUsername',
+      'body',
+      'commentCount',
+      'createdAt',
+      'deletedAt',
+      'editedAt',
+      'forumId',
+      'id',
+      'title',
+    ]);
+
+    const single = await getPost('forum-post-alice');
+    expect(single.data?.authorUsername).toBe('alice');
+    expect(Object.keys(single.data ?? {}).sort()).toEqual(Object.keys(alicePost ?? {}).sort());
+
+    const comments = await listComments({ postId: 'forum-post-current' });
+    const aliceComment = comments.data?.items.find(
+      (comment) => comment.id === 'forum-comment-alice'
+    );
+    expect(aliceComment?.authorDisplayName).toBe('Alice Smith');
+    expect(aliceComment?.authorUsername).toBe('alice');
+    expect(aliceComment?.authorAvatarSeed).toBe('basil');
+    expect(Object.keys(aliceComment ?? {}).sort()).toEqual([
+      'authorAvatarSeed',
+      'authorDisplayName',
+      'authorId',
+      'authorUsername',
+      'body',
+      'createdAt',
+      'deletedAt',
+      'id',
+      'postId',
+    ]);
+  });
+
   it('creates an admin-owned forum, blocks owner leave, and hides archived previews', async () => {
     const created = await createForum({
       slug: 'unit-forum',
@@ -122,6 +169,9 @@ describe('forums contract (mock parity)', () => {
       body: 'Should work',
     });
     expect(allowed.error).toBeNull();
+    expect(allowed.data?.authorDisplayName).toBe('Current User');
+    expect(allowed.data?.authorUsername).toBe('current_user');
+    expect(allowed.data?.authorAvatarSeed).toBe('moss');
   });
 
   it('keeps report records usable after the target is soft deleted', async () => {

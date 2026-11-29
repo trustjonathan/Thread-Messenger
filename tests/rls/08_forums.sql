@@ -132,6 +132,27 @@ SELECT set_config(
 )
 FROM public.create_comment(current_setting('app.b_post_id')::uuid, 'Comment from A') AS c;
 
+-- 5b. Author presentation fields are joined from profiles without exposing other fields.
+SELECT set_config('request.jwt.claims', '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}', true);
+DO $$
+DECLARE
+  v_display_name text;
+  v_username text;
+  v_avatar_seed text;
+BEGIN
+  SELECT author_display_name, author_username, author_avatar_seed
+  INTO v_display_name, v_username, v_avatar_seed
+  FROM public.list_posts(current_setting('app.forum_id')::uuid)
+  WHERE id = current_setting('app.a_post_id')::uuid;
+
+  IF v_display_name IS NULL OR v_username IS NULL THEN
+    RAISE EXCEPTION 'TEST FAILED: visible author display fields are missing';
+  END IF;
+  IF v_avatar_seed IS NOT NULL THEN
+    RAISE EXCEPTION 'TEST FAILED: unexpected avatar seed on seeded profile';
+  END IF;
+END $$;
+
 -- 6. Non-member cannot comment.
 SELECT set_config('request.jwt.claims', '{"sub": "44444444-4444-4444-4444-444444444444", "role": "authenticated"}', true);
 DO $$
