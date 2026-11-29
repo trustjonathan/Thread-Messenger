@@ -17,7 +17,7 @@ import {
 import type { MessageCursor, ConversationSummary, Message } from '@/types/api';
 import { GroupHeader } from './components/GroupHeader';
 import { GroupSettingsDrawer } from './components/GroupSettingsDrawer';
-import { IdenticonAvatar } from './components/IdenticonAvatar';
+import { UserAvatar } from './components/UserAvatar';
 import { MessageStatus } from '@/components/chat/MessageStatus';
 import { DateSeparator } from './components/DateSeparator';
 import { ReportModal } from './components/ReportModal';
@@ -587,11 +587,11 @@ export default function ChatPage() {
             </div>
           ) : (
             <>
-              <IdenticonAvatar
+              <UserAvatar
+                userId={otherUser?.id ?? 'unknown'}
                 seed={otherUser?.avatarSeed || otherUser?.username || otherDisplayName}
                 label={otherDisplayName}
                 size={32}
-                userId={otherUser?.id}
               />
               <div className="min-w-0">
                 <h1 className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">{otherDisplayName}</h1>
@@ -756,7 +756,7 @@ export default function ChatPage() {
                   if (!sender) return null;
                   return (
                     <div className="flex items-center gap-1.5 mb-1 px-1 text-[11px] text-slate-500 dark:text-slate-400">
-                      <IdenticonAvatar seed={sender.avatarSeed || sender.userId} label={sender.displayName || sender.username} size={18} userId={sender.userId} />
+                      <UserAvatar userId={sender.userId} seed={sender.avatarSeed || sender.userId} label={sender.displayName || sender.username} size={18} />
                       <span className="font-medium">{sender.displayName || sender.username}</span>
                       <span>@{sender.username}</span>
                     </div>

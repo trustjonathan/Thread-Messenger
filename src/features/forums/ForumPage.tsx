@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ChangeEvent,
   type FormEvent,
 } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -35,10 +36,14 @@ import {
   listComments,
   listPosts,
   reportForumContent,
+  setForumBanner,
   signInWithGoogle,
 } from '@/lib/apiClient';
+import { uploadValidatedImage } from '@/lib/imageUpload';
 import type { ApiError, CurrentUser, ForumComment, ForumCursor, ForumPost, ForumPreview, ForumSummary, Paginated } from '@/types/api';
+import { ForumAttachmentControl } from './components/ForumAttachmentControl';
 import { ForumAuthor } from './components/ForumAuthor';
+import { ForumBannerImage, ForumImage } from './components/ForumImage';
 import { ForumMobileTabs, type ForumMobileView } from './components/ForumMobileTabs';
 
 const POST_LIMIT = 10;
@@ -233,6 +238,8 @@ export default function ForumPage({ user, authLoading }: ForumPageProps) {
 
   const [newTitle, setNewTitle] = useState('');
   const [newBody, setNewBody] = useState('');
+  const [postImageAssetId, setPostImageAssetId] = useState<string | null>(null);
+  const [commentImageAssetIds, setCommentImageAssetIds] = useState<Record<string, string | null>>({});
   const [mobileView, setMobileView] = useState<ForumMobileView>('posts');
   const [newPostId, setNewPostId] = useState<string | null>(null);
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
@@ -241,6 +248,8 @@ export default function ForumPage({ user, authLoading }: ForumPageProps) {
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
   const [reportReason, setReportReason] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+  const [bannerSaving, setBannerSaving] = useState(false);
+  const bannerInputRef = useRef<HTMLInputElement>(null);
 
   const signedIn = Boolean(user?.usernameSet);
 
@@ -261,6 +270,8 @@ export default function ForumPage({ user, authLoading }: ForumPageProps) {
     setPreview(null);
     setForum(null);
     setPosts(null);
+    setPostImageAssetId(null);
+    setCommentImageAssetIds({});
 
     if (authLoading || (user && !user.usernameSet)) return;
 
@@ -417,6 +428,57 @@ export default function ForumPage({ user, authLoading }: ForumPageProps) {
     setBusy(false);
   };
 
+  const handleBannerFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !forum || !forum.canManageBanner || bannerSaving) return;
+
+    setBannerSaving(true);
+    setActionError(null);
+    setNotice(null);
+
+    const uploaded = await uploadValidatedImage({
+      file,
+      kind: 'forumImage',
+      bucket: 'forum-images',
+      scopeId: forum.id,
+    });
+    if (uploaded.error || !uploaded.data) {
+      setActionError(uploaded.error?.message ?? 'The banner could not be uploaded.');
+      setBannerSaving(false);
+      return;
+    }
+
+    const saved = await setForumBanner(forum.id, uploaded.data);
+    if (saved.error) {
+      setActionError(actionErrorMessage(saved.error));
+    } else {
+      setForum((current) =>
+        current ? { ...current, bannerImageAssetId: uploaded.data } : current
+      );
+      setNotice('Forum banner updated.');
+    }
+    setBannerSaving(false);
+  };
+
+  const handleBannerRemove = async () => {
+    if (!forum || !forum.canManageBanner || bannerSaving) return;
+
+    setBannerSaving(true);
+    setActionError(null);
+    setNotice(null);
+    const saved = await setForumBanner(forum.id, null);
+    if (saved.error) {
+      setActionError(actionErrorMessage(saved.error));
+    } else {
+      setForum((current) =>
+        current ? { ...current, bannerImageAssetId: null } : current
+      );
+      setNotice('Forum banner removed.');
+    }
+    setBannerSaving(false);
+  };
+
   const handleCreatePost = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!forum || busy) return;
@@ -429,7 +491,12 @@ export default function ForumPage({ user, authLoading }: ForumPageProps) {
     setActionError(null);
     setNotice(null);
 
-    const res = await createPost({ forumId: forum.id, title, body });
+    const res = await createPost({
+      forumId: forum.id,
+      title,
+      body,
+      imageAssetId: postImageAssetId ?? undefined,
+    });
     if (!res.data || res.error) {
       setActionError(actionErrorMessage(res.error));
     } else {
@@ -438,6 +505,7 @@ export default function ForumPage({ user, authLoading }: ForumPageProps) {
       );
       setNewTitle('');
       setNewBody('');
+      setPostImageAssetId(null);
       setMobileView('posts');
       setNewPostId(res.data!.id);
       setNotice('Your post was added.');
@@ -456,7 +524,11 @@ export default function ForumPage({ user, authLoading }: ForumPageProps) {
     setActionError(null);
     setNotice(null);
 
-    const res = await createComment({ postId, body });
+    const res = await createComment({
+      postId,
+      body,
+      imageAssetId: commentImageAssetIds[postId] ?? undefined,
+    });
     if (!res.data || res.error) {
       setActionError(actionErrorMessage(res.error));
     } else {
@@ -478,6 +550,7 @@ export default function ForumPage({ user, authLoading }: ForumPageProps) {
           : current
       );
       setCommentDrafts((current) => ({ ...current, [postId]: '' }));
+      setCommentImageAssetIds((current) => ({ ...current, [postId]: null }));
       setNotice('Your comment was added.');
     }
     setBusy(false);
@@ -639,7 +712,15 @@ export default function ForumPage({ user, authLoading }: ForumPageProps) {
             Browse forums
           </Link>
 
-          <section className="thread-card space-y-5 p-6 sm:p-8" aria-labelledby="forum-preview-title">
+          <section className="thread-card relative isolate space-y-5 overflow-hidden p-6 sm:p-8" aria-labelledby="forum-preview-title">
+            <div
+              aria-hidden="true"
+              className="absolute inset-0"
+              style={{ backgroundImage: bannerGradient(preview.slug) }}
+            />
+            <ForumBannerImage slug={preview.slug} />
+            <div aria-hidden="true" className="absolute inset-0 bg-thread-surface/60" />
+            <div className="relative space-y-5">
             <div className="space-y-2 text-center">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-thread-gradient text-lg font-bold text-thread-bubble-mine-text shadow-thread-glow">
                 T
@@ -672,6 +753,7 @@ export default function ForumPage({ user, authLoading }: ForumPageProps) {
                 'Sign in with Google to join'
               )}
             </button>
+            </div>
           </section>
           </div>
         </main>
@@ -713,6 +795,12 @@ export default function ForumPage({ user, authLoading }: ForumPageProps) {
           placeholder="Share an update or ask a question…"
           value={newBody}
           onChange={(event) => setNewBody(event.target.value)}
+          disabled={busy}
+        />
+        <ForumAttachmentControl
+          forumId={forum.id}
+          assetId={postImageAssetId}
+          onChange={setPostImageAssetId}
           disabled={busy}
         />
         <div className="flex items-center justify-between gap-3">
@@ -774,6 +862,12 @@ export default function ForumPage({ user, authLoading }: ForumPageProps) {
               <p className="whitespace-pre-wrap break-words text-sm leading-6 text-thread-text">
                 {post.body}
               </p>
+              {post.imageAssetId && (
+                <ForumImage
+                  assetId={post.imageAssetId}
+                  alt={`Image in ${post.title}`}
+                />
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -852,6 +946,13 @@ export default function ForumPage({ user, authLoading }: ForumPageProps) {
                         when={formatWhen(comment.createdAt)}
                       />
                       <p className="whitespace-pre-wrap break-words text-sm leading-6">{comment.body}</p>
+                      {comment.imageAssetId && (
+                        <ForumImage
+                          assetId={comment.imageAssetId}
+                          alt={`Image in ${comment.authorDisplayName ?? comment.authorUsername ?? 'comment'}'s comment`}
+                          className="max-h-56"
+                        />
+                      )}
                       <div className="flex flex-wrap items-center justify-end gap-2">
                         {commentOwn ? (
                           <button
@@ -909,30 +1010,41 @@ export default function ForumPage({ user, authLoading }: ForumPageProps) {
                 )}
 
                 {forum.isMember && (
-                  <form onSubmit={(event) => handleCreateComment(event, post.id)} className="flex flex-col gap-2 sm:flex-row">
+                  <form onSubmit={(event) => handleCreateComment(event, post.id)} className="space-y-2">
                     <label className="sr-only" htmlFor={`comment-${post.id}`}>
                       Write a comment
                     </label>
-                    <input
-                      id={`comment-${post.id}`}
-                      name={`comment-${post.id}`}
-                      autoComplete="off"
-                      className={fieldClass}
-                      maxLength={COMMENT_LIMIT_BYTES}
-                      placeholder="Write a comment…"
-                      value={commentDrafts[post.id] ?? ''}
-                      onChange={(event) =>
-                        setCommentDrafts((current) => ({ ...current, [post.id]: event.target.value }))
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <input
+                        id={`comment-${post.id}`}
+                        name={`comment-${post.id}`}
+                        autoComplete="off"
+                        className={fieldClass}
+                        maxLength={COMMENT_LIMIT_BYTES}
+                        placeholder="Write a comment…"
+                        value={commentDrafts[post.id] ?? ''}
+                        onChange={(event) =>
+                          setCommentDrafts((current) => ({ ...current, [post.id]: event.target.value }))
+                        }
+                        disabled={busy}
+                      />
+                      <button
+                        type="submit"
+                        className={primaryButton}
+                        disabled={busy || !(commentDrafts[post.id] ?? '').trim()}
+                      >
+                        Reply
+                      </button>
+                    </div>
+                    <ForumAttachmentControl
+                      forumId={post.forumId}
+                      assetId={commentImageAssetIds[post.id] ?? null}
+                      onChange={(assetId) =>
+                        setCommentImageAssetIds((current) => ({ ...current, [post.id]: assetId }))
                       }
                       disabled={busy}
+                      label="Attach image to comment"
                     />
-                    <button
-                      type="submit"
-                      className={primaryButton}
-                      disabled={busy || !(commentDrafts[post.id] ?? '').trim()}
-                    >
-                      Reply
-                    </button>
                   </form>
                 )}
               </div>
@@ -985,7 +1097,11 @@ export default function ForumPage({ user, authLoading }: ForumPageProps) {
               className="absolute inset-0"
               style={{ backgroundImage: bannerGradient(forum.slug) }}
             />
-            <div aria-hidden="true" className="absolute inset-0 bg-thread-surface/75" />
+            <ForumBannerImage
+              assetId={forum.bannerImageAssetId}
+              slug={forum.slug}
+            />
+            <div aria-hidden="true" className="absolute inset-0 bg-thread-surface/60" />
             <div className="relative flex h-full w-full flex-col justify-between gap-3 p-4 sm:p-5 md:flex-row md:items-end md:justify-between">
               <div className="flex min-w-0 items-end gap-3">
                 <div
@@ -1006,6 +1122,41 @@ export default function ForumPage({ user, authLoading }: ForumPageProps) {
               </div>
 
               <div className="flex shrink-0 flex-wrap gap-2">
+                {forum.canManageBanner && (
+                  <>
+                    <input
+                      ref={bannerInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleBannerFile}
+                      className="hidden"
+                      aria-label="Upload forum banner"
+                      disabled={bannerSaving}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => bannerInputRef.current?.click()}
+                      disabled={bannerSaving}
+                      className={secondaryButton}
+                    >
+                      {bannerSaving
+                        ? 'Saving…'
+                        : forum.bannerImageAssetId
+                          ? 'Replace banner'
+                          : 'Upload banner'}
+                    </button>
+                    {forum.bannerImageAssetId && (
+                      <button
+                        type="button"
+                        onClick={handleBannerRemove}
+                        disabled={bannerSaving}
+                        className={secondaryButton}
+                      >
+                        Remove banner
+                      </button>
+                    )}
+                  </>
+                )}
                 <button type="button" onClick={handleShare} className={secondaryButton}>
                   <Share2 className="h-4 w-4" aria-hidden="true" />
                   Share

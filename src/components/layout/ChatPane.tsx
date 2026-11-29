@@ -23,7 +23,7 @@ import type {
   GroupMember,
   MessageCursor,
 } from '@/types/api';
-import { IdenticonAvatar } from '@/features/chat/components/IdenticonAvatar';
+import { UserAvatar } from '@/features/chat/components/UserAvatar';
 import { GroupHeader } from '@/features/chat/components/GroupHeader';
 import { GroupSettingsDrawer } from '@/features/chat/components/GroupSettingsDrawer';
 import { MessageActions } from '@/components/chat/MessageActions';
@@ -739,11 +739,11 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
             </div>
           ) : (
             <>
-              <IdenticonAvatar
+              <UserAvatar
+                userId={otherUser?.id ?? 'unknown'}
                 seed={otherUser?.avatarSeed || otherUser?.username || otherDisplayName}
                 label={otherDisplayName}
                 size={32}
-                userId={otherUser?.id}
               />
               <div className="min-w-0">
                 <h1 className="truncate text-sm font-semibold text-thread-text">
@@ -931,11 +931,11 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
                   if (!sender) return null;
                   return (
                     <div className="mb-1 flex items-center gap-1.5 px-1 text-[11px] text-thread-muted">
-                      <IdenticonAvatar
+                      <UserAvatar
+                        userId={sender.userId}
                         seed={sender.avatarSeed || sender.userId}
                         label={sender.displayName || sender.username}
                         size={18}
-                        userId={sender.userId}
                       />
                       <span className="font-medium">{sender.displayName || sender.username}</span>
                       <span>@{sender.username}</span>

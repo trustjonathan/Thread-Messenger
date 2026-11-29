@@ -127,6 +127,8 @@ export interface ForumSummary {
   createdAt: string;
   memberCount: number;
   isMember: boolean;
+  canManageBanner: boolean;
+  bannerImageAssetId: string | null;
 }
 
 export interface ForumCursor {
@@ -141,6 +143,8 @@ export interface ForumPost {
   authorDisplayName: string | null;
   authorUsername: string | null;
   authorAvatarSeed: string | null;
+  authorAvatarAssetId: string | null;
+  imageAssetId: string | null;
   title: string;
   body: string;
   createdAt: string;
@@ -156,6 +160,8 @@ export interface ForumComment {
   authorDisplayName: string | null;
   authorUsername: string | null;
   authorAvatarSeed: string | null;
+  authorAvatarAssetId: string | null;
+  imageAssetId: string | null;
   body: string;
   createdAt: string;
   deletedAt: string | null;
@@ -210,6 +216,16 @@ export interface SignedImageUrl {
   id: string;
   url: string;
   expiresAt: string;
+}
+
+/** An uploaded avatar only when the caller is allowed to see that user. */
+export interface VisibleAvatarAsset {
+  userId: string;
+  assetId: string;
+}
+
+export interface ForumBannerImage {
+  assetId: string | null;
 }
 
 export interface ImageCleanupResult {

@@ -247,6 +247,54 @@ describe('image-guard edge handler', () => {
     expect((await jsonBody(response)).urls).toEqual([]);
   });
 
+  it('signs public banners through the anonymous allow-listed RPC', async () => {
+    const user = makeUserClient({
+      rpc: async (name: string) => {
+        if (name === 'authorize_public_forum_banner') {
+          return {
+            data: [{ id: ASSET_ID, bucket: 'forum-images', path: ASSET_PATH, expires_in: 600 }],
+            error: null,
+          };
+        }
+        return { data: null, error: null };
+      },
+    });
+    const service = useClients(user, makeServiceClient([ASSET_PATH]));
+
+    const response = await handleImageGuardRequest(
+      request({
+        origin: 'https://thread-messenger.onrender.com',
+        body: { action: 'signPublicBanners', assetIds: [ASSET_ID] },
+      }),
+      CONFIG
+    );
+
+    expect(response.status).toBe(200);
+    expect(user.getUser).not.toHaveBeenCalled();
+    expect(user.rpcMock).toHaveBeenCalledWith('authorize_public_forum_banner', {
+      p_asset_ids: [ASSET_ID],
+    });
+    expect(service.createSignedUrls).toHaveBeenCalledWith([ASSET_PATH], 600);
+    expect((await jsonBody(response)).urls?.[0]?.id).toBe(ASSET_ID);
+  });
+
+  it('rejects empty public banner requests before any RPC', async () => {
+    const user = makeUserClient();
+    useClients(user);
+
+    const response = await handleImageGuardRequest(
+      request({
+        origin: 'https://thread-messenger.onrender.com',
+        body: { action: 'signPublicBanners', assetIds: [] },
+      }),
+      CONFIG
+    );
+
+    expect(response.status).toBe(400);
+    expect((await jsonBody(response)).error?.code).toBe('VALIDATION_ERROR');
+    expect(user.rpcMock).not.toHaveBeenCalled();
+  });
+
   it('replaceAvatar ignores any client-supplied path and passes only the asset id', async () => {
     const user = makeUserClient({
       rpc: async (name: string) => {

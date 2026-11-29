@@ -17,6 +17,7 @@ import { InviteFriendsModal } from '@/features/chat/components/InviteFriendsModa
 import { markRead } from '@/lib/apiClient';
 import type { ConversationSummary, CurrentUser } from '@/types/api';
 import { IdenticonAvatar } from '@/features/chat/components/IdenticonAvatar';
+import { UserAvatar } from '@/features/chat/components/UserAvatar';
 import { getHumanErrorMessage } from '@/features/chat/components/ErrorMessage';
 import { APP_NAME } from '@/lib/constants';
 import { useIsDesktop } from '@/hooks/useMediaQuery';
@@ -365,11 +366,11 @@ export function Sidebar({
                     variant="initials"
                   />
                 ) : (
-                  <IdenticonAvatar
+                  <UserAvatar
+                    userId={conv.otherUser?.id ?? 'unknown'}
                     seed={conv.otherUser?.avatarSeed ?? conv.otherUser?.username ?? ''}
                     label={username || displayName}
                     size={40}
-                    userId={conv.otherUser?.id ?? undefined}
                   />
                 )}
 

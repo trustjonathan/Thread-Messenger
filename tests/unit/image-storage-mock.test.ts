@@ -2,23 +2,33 @@ import { describe, expect, it } from 'vitest';
 import {
   finalizeImageUpload,
   getAuthorizedImagePaths,
+  getImagePreviewUrls,
+  getMyAvatarAsset,
   getSignedImageUrls,
   getStorageUsage,
+  getVisibleAvatarAssets,
   markImageOpened,
   prepareImageUpload,
   replaceAvatar,
   reportImage,
+  uploadImageObject,
 } from '../../src/lib/api.mock';
 import * as realApi from '../../src/lib/api';
+
+const CURRENT_USER_ID = '11111111-1111-1111-1111-111111111111';
 
 describe('image storage contract (mock parity)', () => {
   it('exports every storage wrapper from the real API', () => {
     for (const name of [
       'prepareImageUpload',
+      'uploadImageObject',
       'finalizeImageUpload',
       'replaceAvatar',
       'getAuthorizedImagePaths',
       'getSignedImageUrls',
+      'getImagePreviewUrls',
+      'getMyAvatarAsset',
+      'getVisibleAvatarAssets',
       'markImageOpened',
       'reportImage',
       'getStorageUsage',
@@ -48,6 +58,32 @@ describe('image storage contract (mock parity)', () => {
     expect(signed.data).toHaveLength(1);
     expect(signed.data?.[0].url).toContain('mock-signed://avatars/');
     expect(Date.parse(signed.data![0].expiresAt)).toBeGreaterThan(Date.now());
+  });
+
+  it('stores mock bytes and returns renderable preview URLs', async () => {
+    const prepared = await prepareImageUpload({
+      bucket: 'forum-images',
+      mimeType: 'image/png',
+      sizeBytes: 4,
+      scopeId: 'forum-development',
+    });
+    expect(prepared.error).toBeNull();
+
+    const bytes = new Uint8Array([137, 80, 78, 71]);
+    const file = {
+      type: 'image/png',
+      arrayBuffer: async () => bytes.buffer,
+    } as File;
+    const uploaded = await uploadImageObject({ prepared: prepared.data!, file });
+    expect(uploaded.error).toBeNull();
+    await finalizeImageUpload(prepared.data!.assetId);
+
+    const signed = await getSignedImageUrls([prepared.data!.assetId]);
+    expect(signed.data?.[0].url).toMatch(/^mock-signed:\/\/forum-images\//);
+
+    const preview = await getImagePreviewUrls([prepared.data!.assetId]);
+    expect(preview.data?.[0].id).toBe(prepared.data!.assetId);
+    expect(preview.data?.[0].url).toMatch(/^data:image\/png;base64,/);
   });
 
   it('rejects invalid sizes, MIME types, and scope shapes with typed errors', async () => {
@@ -86,6 +122,23 @@ describe('image storage contract (mock parity)', () => {
 
     const authorized = await getAuthorizedImagePaths([first.data!.assetId, second.data!.assetId]);
     expect(authorized.data?.map((item) => item.id)).toEqual([second.data!.assetId]);
+  });
+
+  it('exposes the current avatar and only visible avatar assets', async () => {
+    const prepared = await prepareImageUpload({
+      bucket: 'avatars',
+      mimeType: 'image/png',
+      sizeBytes: 256,
+    });
+    expect(prepared.error).toBeNull();
+    await finalizeImageUpload(prepared.data!.assetId);
+    const replaced = await replaceAvatar(prepared.data!.assetId);
+    expect(replaced.error).toBeNull();
+
+    expect((await getMyAvatarAsset()).data).toBe(prepared.data!.assetId);
+    expect(
+      (await getVisibleAvatarAssets([CURRENT_USER_ID, 'unknown-user'])).data
+    ).toEqual([{ userId: CURRENT_USER_ID, assetId: prepared.data!.assetId }]);
   });
 
   it('rate limits avatar uploads and keeps admin usage values bounded', async () => {

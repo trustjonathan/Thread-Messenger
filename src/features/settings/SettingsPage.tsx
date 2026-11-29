@@ -7,7 +7,7 @@ import {
   updateDisplayName,
   listBlockedUsers,
 } from '@/lib/apiClient';
-import { IdenticonAvatar } from '@/features/chat/components/IdenticonAvatar';
+import { UserAvatar } from '@/features/chat/components/UserAvatar';
 import {
   requestNotificationPermission,
   isNotificationSupported,
@@ -226,7 +226,7 @@ export default function SettingsPage() {
             Avatar
           </h2>
           <div className="flex items-center gap-4">
-            <IdenticonAvatar seed={avatarSeed || username} label={displayName || username} size={48} userId={userId || undefined} />
+            <UserAvatar userId={userId || 'current'} seed={avatarSeed || username} label={displayName || username} size={48} />
             <div>
               <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{username}</p>
               <Link

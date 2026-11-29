@@ -22,6 +22,8 @@ import type {
   AuthorizedImagePath,
   SignedImageUrl,
   StorageUsage,
+  VisibleAvatarAsset,
+  ForumBannerImage,
 } from '../types/api';
 import { mapError, newClientId } from './api';
 import type { ImageKind } from './imageStorageConfig';
@@ -56,6 +58,7 @@ interface MockForum {
   createdAt: string;
   archivedAt: string | null;
   createdBy: string | null;
+  bannerImageAssetId: string | null;
 }
 
 interface MockForumMember {
@@ -73,6 +76,7 @@ interface MockForumPost {
   authorId: string;
   title: string;
   body: string;
+  imageAssetId: string | null;
   createdAt: string;
   editedAt: string | null;
   deletedAt: string | null;
@@ -83,6 +87,7 @@ interface MockForumComment {
   postId: string;
   authorId: string;
   body: string;
+  imageAssetId: string | null;
   createdAt: string;
   deletedAt: string | null;
 }
@@ -233,27 +238,27 @@ const mockStore: MockStore = {
     ['22222222-2222-2222-2222-222222222222', 'alicecode5678'],
   ]),
   forums: [
-    { id: 'forum-development', slug: 'development', name: 'Development', description: 'Build and ship ideas together.', createdAt: new Date(Date.now() - 3600000 * 48).toISOString(), archivedAt: null, createdBy: null },
-    { id: 'forum-coding', slug: 'coding', name: 'Coding', description: 'Talk code, tools, and debugging.', createdAt: new Date(Date.now() - 3600000 * 47).toISOString(), archivedAt: null, createdBy: null },
-    { id: 'forum-cooking', slug: 'cooking', name: 'Cooking', description: 'Recipes, kitchen wins, and questions.', createdAt: new Date(Date.now() - 3600000 * 46).toISOString(), archivedAt: null, createdBy: null },
-    { id: 'forum-studying', slug: 'studying', name: 'Studying', description: 'Study plans, focus, and notes.', createdAt: new Date(Date.now() - 3600000 * 45).toISOString(), archivedAt: null, createdBy: null },
-    { id: 'forum-agriculture', slug: 'agriculture', name: 'Agriculture', description: 'Farming, crops, and land.', createdAt: new Date(Date.now() - 3600000 * 44).toISOString(), archivedAt: null, createdBy: null },
-    { id: 'forum-kabale-university', slug: 'kabale-university', name: 'Kabale University', description: 'For the Kabale University community.', createdAt: new Date(Date.now() - 3600000 * 43).toISOString(), archivedAt: null, createdBy: null },
-    { id: 'forum-thread-builders', slug: 'thread-builders', name: 'Thread Builders', description: 'People building Thread itself.', createdAt: new Date(Date.now() - 3600000 * 42).toISOString(), archivedAt: null, createdBy: null },
+    { id: 'forum-development', slug: 'development', name: 'Development', description: 'Build and ship ideas together.', createdAt: new Date(Date.now() - 3600000 * 48).toISOString(), archivedAt: null, createdBy: null, bannerImageAssetId: null },
+    { id: 'forum-coding', slug: 'coding', name: 'Coding', description: 'Talk code, tools, and debugging.', createdAt: new Date(Date.now() - 3600000 * 47).toISOString(), archivedAt: null, createdBy: null, bannerImageAssetId: null },
+    { id: 'forum-cooking', slug: 'cooking', name: 'Cooking', description: 'Recipes, kitchen wins, and questions.', createdAt: new Date(Date.now() - 3600000 * 46).toISOString(), archivedAt: null, createdBy: null, bannerImageAssetId: null },
+    { id: 'forum-studying', slug: 'studying', name: 'Studying', description: 'Study plans, focus, and notes.', createdAt: new Date(Date.now() - 3600000 * 45).toISOString(), archivedAt: null, createdBy: null, bannerImageAssetId: null },
+    { id: 'forum-agriculture', slug: 'agriculture', name: 'Agriculture', description: 'Farming, crops, and land.', createdAt: new Date(Date.now() - 3600000 * 44).toISOString(), archivedAt: null, createdBy: null, bannerImageAssetId: null },
+    { id: 'forum-kabale-university', slug: 'kabale-university', name: 'Kabale University', description: 'For the Kabale University community.', createdAt: new Date(Date.now() - 3600000 * 43).toISOString(), archivedAt: null, createdBy: null, bannerImageAssetId: null },
+    { id: 'forum-thread-builders', slug: 'thread-builders', name: 'Thread Builders', description: 'People building Thread itself.', createdAt: new Date(Date.now() - 3600000 * 42).toISOString(), archivedAt: null, createdBy: null, bannerImageAssetId: null },
   ],
   forumMembers: [
-    { forumId: 'forum-development', userId: mockUsers[0].id, role: 'member', joinedAt: new Date(Date.now() - 3600000 * 40).toISOString(), bannedAt: null, leftAt: null },
+    { forumId: 'forum-development', userId: mockUsers[0].id, role: 'moderator', joinedAt: new Date(Date.now() - 3600000 * 40).toISOString(), bannedAt: null, leftAt: null },
     { forumId: 'forum-development', userId: mockUsers[1].id, role: 'member', joinedAt: new Date(Date.now() - 3600000 * 39).toISOString(), bannedAt: null, leftAt: null },
     { forumId: 'forum-development', userId: mockUsers[2].id, role: 'member', joinedAt: new Date(Date.now() - 3600000 * 38).toISOString(), bannedAt: null, leftAt: new Date(Date.now() - 3600000 * 10).toISOString() },
     { forumId: 'forum-development', userId: mockUsers[3].id, role: 'member', joinedAt: new Date(Date.now() - 3600000 * 37).toISOString(), bannedAt: new Date(Date.now() - 3600000 * 11).toISOString(), leftAt: null },
   ],
   forumPosts: [
-    { id: 'forum-post-alice', forumId: 'forum-development', authorId: mockUsers[1].id, title: 'Welcome', body: 'Share what you are building here.', createdAt: new Date(Date.now() - 3600000 * 20).toISOString(), editedAt: null, deletedAt: null },
-    { id: 'forum-post-current', forumId: 'forum-development', authorId: mockUsers[0].id, title: 'My first post', body: 'Testing the forums contract.', createdAt: new Date(Date.now() - 3600000 * 19).toISOString(), editedAt: null, deletedAt: null },
-    { id: 'forum-post-charlie', forumId: 'forum-development', authorId: mockUsers[3].id, title: 'Reverse block', body: 'Hidden because this author blocked the caller.', createdAt: new Date(Date.now() - 3600000 * 17).toISOString(), editedAt: null, deletedAt: null },
+    { id: 'forum-post-alice', forumId: 'forum-development', authorId: mockUsers[1].id, title: 'Welcome', body: 'Share what you are building here.', imageAssetId: null, createdAt: new Date(Date.now() - 3600000 * 20).toISOString(), editedAt: null, deletedAt: null },
+    { id: 'forum-post-current', forumId: 'forum-development', authorId: mockUsers[0].id, title: 'My first post', body: 'Testing the forums contract.', imageAssetId: null, createdAt: new Date(Date.now() - 3600000 * 19).toISOString(), editedAt: null, deletedAt: null },
+    { id: 'forum-post-charlie', forumId: 'forum-development', authorId: mockUsers[3].id, title: 'Reverse block', body: 'Hidden because this author blocked the caller.', imageAssetId: null, createdAt: new Date(Date.now() - 3600000 * 17).toISOString(), editedAt: null, deletedAt: null },
   ],
   forumComments: [
-    { id: 'forum-comment-alice', postId: 'forum-post-current', authorId: mockUsers[1].id, body: 'Looks good to me.', createdAt: new Date(Date.now() - 3600000 * 18).toISOString(), deletedAt: null },
+    { id: 'forum-comment-alice', postId: 'forum-post-current', authorId: mockUsers[1].id, body: 'Looks good to me.', imageAssetId: null, createdAt: new Date(Date.now() - 3600000 * 18).toISOString(), deletedAt: null },
   ],
   forumReports: [],
   platformAdmins: new Set<string>([mockUsers[0].id]),
@@ -986,6 +991,17 @@ function moderatorForumIds(): Set<string> {
   );
 }
 
+function isReadyForumImage(assetId: string, forumId: string): boolean {
+  const asset = mockImageStore.assets.get(assetId);
+  return Boolean(
+    asset &&
+      asset.ownerId === mockStore.currentUserId &&
+      asset.kind === 'forumImage' &&
+      asset.status === 'ready' &&
+      asset.scopeId === forumId
+  );
+}
+
 function forumPageLimit(limit?: number): number {
   return Math.min(Math.max(limit ?? 20, 1), 20);
 }
@@ -1030,18 +1046,60 @@ function mapForumSummary(forum: MockForum): ForumSummary {
         member.forumId === forum.id && member.leftAt === null && member.bannedAt === null
     ).length,
     isMember: Boolean(activeMember(forum.id)),
+    canManageBanner: moderatorForumIds().has(forum.id),
+    bannerImageAssetId: forum.bannerImageAssetId,
   };
+}
+
+function currentAvatarAssetIdFor(userId: string): string | null {
+  const candidates = [...mockImageStore.assets.values()]
+    .filter(
+      (asset) =>
+        asset.ownerId === userId &&
+        asset.kind === 'avatar' &&
+        asset.status === 'ready'
+    )
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return candidates[0]?.id ?? null;
+}
+
+function canViewMockAvatar(userId: string): boolean {
+  if (userId === mockStore.currentUserId) return true;
+  if (isHiddenForumAuthor(userId)) return false;
+  const sharesConversation = mockStore.conversations.some(
+    (conversation) => conversation.otherUser.id === userId
+  );
+  const sharesForum = mockStore.forumMembers.some(
+    (member) =>
+      member.userId === userId &&
+      member.leftAt === null &&
+      member.bannedAt === null &&
+      mockStore.forumMembers.some(
+        (own) =>
+          own.forumId === member.forumId &&
+          own.userId === mockStore.currentUserId &&
+          own.leftAt === null &&
+          own.bannedAt === null
+      )
+  );
+  return sharesConversation || sharesForum;
 }
 
 function forumAuthorFields(authorId: string): Pick<
   ForumPost,
-  'authorDisplayName' | 'authorUsername' | 'authorAvatarSeed'
+  | 'authorDisplayName'
+  | 'authorUsername'
+  | 'authorAvatarSeed'
+  | 'authorAvatarAssetId'
 > {
   const author = mockStore.users.find((user) => user.id === authorId);
+  const assetId = currentAvatarAssetIdFor(authorId);
   return {
     authorDisplayName: author?.displayName ?? null,
     authorUsername: author?.username ?? null,
     authorAvatarSeed: author?.avatarSeed ?? null,
+    authorAvatarAssetId:
+      assetId && canViewMockAvatar(authorId) ? assetId : null,
   };
 }
 
@@ -1051,6 +1109,7 @@ function mapForumPost(post: MockForumPost): ForumPost {
     forumId: post.forumId,
     authorId: post.authorId,
     ...forumAuthorFields(post.authorId),
+    imageAssetId: post.imageAssetId,
     title: post.title,
     body: post.body,
     createdAt: post.createdAt,
@@ -1071,6 +1130,7 @@ function mapForumComment(comment: MockForumComment): ForumComment {
     postId: comment.postId,
     authorId: comment.authorId,
     ...forumAuthorFields(comment.authorId),
+    imageAssetId: comment.imageAssetId,
     body: comment.body,
     createdAt: comment.createdAt,
     deletedAt: comment.deletedAt,
@@ -1109,6 +1169,44 @@ export async function getForumPreview(slug: string): Promise<ApiResult<ForumPrev
     },
     error: null,
   };
+}
+
+export async function getForumBannerImage(
+  slug: string
+): Promise<ApiResult<ForumBannerImage>> {
+  const forum = mockStore.forums.find(
+    (candidate) => candidate.slug === slug && candidate.archivedAt === null
+  );
+  return {
+    data: { assetId: forum?.bannerImageAssetId ?? null },
+    error: null,
+  };
+}
+
+export async function setForumBanner(
+  forumId: string,
+  imageAssetId: string | null
+): Promise<ApiResult<void>> {
+  const forum = mockStore.forums.find(
+    (candidate) => candidate.id === forumId && candidate.archivedAt === null
+  );
+  if (!forum || !moderatorForumIds().has(forumId)) {
+    return forumError('OPERATION_FAILED', 'The requested operation could not be completed.');
+  }
+  if (imageAssetId) {
+    const asset = mockImageStore.assets.get(imageAssetId);
+    if (
+      !asset ||
+      asset.ownerId !== mockStore.currentUserId ||
+      asset.kind !== 'forumImage' ||
+      asset.status !== 'ready' ||
+      asset.scopeId !== forumId
+    ) {
+      return forumError('VALIDATION_ERROR', 'Invalid input provided.');
+    }
+  }
+  forum.bannerImageAssetId = imageAssetId;
+  return { data: undefined, error: null };
 }
 
 export async function listForums(
@@ -1169,6 +1267,7 @@ export async function createForum(params: {
     createdAt: new Date().toISOString(),
     archivedAt: null,
     createdBy: mockStore.currentUserId,
+    bannerImageAssetId: null,
   });
   mockStore.forumMembers.push({
     forumId: id,
@@ -1292,6 +1391,7 @@ export async function createPost(params: {
   forumId: string;
   title: string;
   body: string;
+  imageAssetId?: string;
 }): Promise<ApiResult<ForumPost>> {
   if (
     !mockRateLimit(
@@ -1316,12 +1416,16 @@ export async function createPost(params: {
   if (!forum || !activeMember(params.forumId)) {
     return forumError('OPERATION_FAILED', 'The requested operation could not be completed.');
   }
+  if (params.imageAssetId && !isReadyForumImage(params.imageAssetId, params.forumId)) {
+    return forumError('VALIDATION_ERROR', 'Invalid input provided.');
+  }
   const post: MockForumPost = {
     id: `forum-post-${mockForumSequence++}`,
     forumId: params.forumId,
     authorId: mockStore.currentUserId,
     title: params.title.trim(),
     body: params.body.trim(),
+    imageAssetId: params.imageAssetId ?? null,
     createdAt: new Date().toISOString(),
     editedAt: null,
     deletedAt: null,
@@ -1360,6 +1464,7 @@ export async function listComments(
 export async function createComment(params: {
   postId: string;
   body: string;
+  imageAssetId?: string;
 }): Promise<ApiResult<ForumComment>> {
   if (!mockRateLimit(`forum_comment:${mockStore.currentUserId}`, 30, 60 * 60 * 1000)) {
     return forumError('RATE_LIMITED', 'Rate limit exceeded. Please wait before retrying.');
@@ -1371,11 +1476,15 @@ export async function createComment(params: {
   if (!post || !activeMember(post.forumId)) {
     return forumError('OPERATION_FAILED', 'The requested operation could not be completed.');
   }
+  if (params.imageAssetId && !isReadyForumImage(params.imageAssetId, post.forumId)) {
+    return forumError('VALIDATION_ERROR', 'Invalid input provided.');
+  }
   const comment: MockForumComment = {
     id: `forum-comment-${mockForumSequence++}`,
     postId: params.postId,
     authorId: mockStore.currentUserId,
     body: params.body.trim(),
+    imageAssetId: params.imageAssetId ?? null,
     createdAt: new Date().toISOString(),
     deletedAt: null,
   };
@@ -1540,6 +1649,8 @@ interface MockImageAsset {
   mimeType: string;
   sizeBytes: number;
   status: 'pending' | 'ready' | 'quarantined' | 'deleted';
+  createdAt: string;
+  dataUrl?: string;
 }
 
 const mockImageStore = {
@@ -1604,6 +1715,7 @@ export async function prepareImageUpload(params: {
     mimeType: params.mimeType,
     sizeBytes: params.sizeBytes,
     status: 'pending',
+    createdAt: new Date().toISOString(),
   };
   mockImageStore.assets.set(id, asset);
   return { data: { assetId: id, bucket: asset.bucket, path: asset.path }, error: null };
@@ -1658,6 +1770,93 @@ export async function getSignedImageUrls(assetIds: string[]): Promise<ApiResult<
     })),
     error: null,
   };
+}
+
+async function readMockFile(file: File): Promise<string> {
+  if (typeof FileReader !== 'undefined') {
+    return new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error('Could not read the image.'));
+      reader.readAsDataURL(file);
+    });
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return `data:${file.type || 'application/octet-stream'};base64,${btoa(binary)}`;
+}
+
+export async function uploadImageObject(params: {
+  prepared: PreparedImageUpload;
+  file: File;
+}): Promise<ApiResult<void>> {
+  const asset = mockImageStore.assets.get(params.prepared.assetId);
+  if (
+    !asset ||
+    asset.bucket !== params.prepared.bucket ||
+    asset.path !== params.prepared.path ||
+    asset.ownerId !== mockStore.currentUserId ||
+    asset.status !== 'pending'
+  ) {
+    return { data: null, error: mockStorageError('OPERATION_FAILED') };
+  }
+  try {
+    asset.dataUrl = await readMockFile(params.file);
+    return { data: undefined, error: null };
+  } catch {
+    return { data: null, error: mockStorageError('OPERATION_FAILED') };
+  }
+}
+
+function renderableMockUrls(
+  assetIds: string[],
+  filter: (asset: MockImageAsset) => boolean
+): Promise<ApiResult<SignedImageUrl[]>> {
+  const expiresAt = new Date(Date.now() + IMAGE_STORAGE_CONFIG.signedUrlTtlSeconds * 1000);
+  const urls: SignedImageUrl[] = [];
+  for (const id of assetIds) {
+    const asset = mockImageStore.assets.get(id);
+    if (asset?.dataUrl && asset.status === 'ready' && filter(asset)) {
+      urls.push({ id, url: asset.dataUrl, expiresAt: expiresAt.toISOString() });
+    }
+  }
+  return Promise.resolve({ data: urls, error: null });
+}
+
+export function getImagePreviewUrls(
+  assetIds: string[]
+): Promise<ApiResult<SignedImageUrl[]>> {
+  return renderableMockUrls(assetIds, () => true);
+}
+
+export function getPublicForumBannerUrls(
+  assetIds: string[]
+): Promise<ApiResult<SignedImageUrl[]>> {
+  return renderableMockUrls(assetIds, (asset) => {
+    if (asset.kind !== 'forumImage') return false;
+    return mockStore.forums.some(
+      (forum) =>
+        forum.bannerImageAssetId === asset.id &&
+        forum.archivedAt === null
+    );
+  });
+}
+
+export async function getMyAvatarAsset(): Promise<ApiResult<string | null>> {
+  return { data: currentAvatarAssetIdFor(mockStore.currentUserId), error: null };
+}
+
+export async function getVisibleAvatarAssets(
+  userIds: string[]
+): Promise<ApiResult<VisibleAvatarAsset[]>> {
+  const data: VisibleAvatarAsset[] = [];
+  for (const userId of userIds) {
+    if (!canViewMockAvatar(userId)) continue;
+    const assetId = currentAvatarAssetIdFor(userId);
+    if (assetId) data.push({ userId, assetId });
+  }
+  return { data, error: null };
 }
 
 export async function markImageOpened(assetId: string): Promise<ApiResult<boolean>> {
@@ -1755,6 +1954,8 @@ const _mockSurface = {
   resolveInvite,
   redeemInvite,
   getForumPreview,
+  getForumBannerImage,
+  setForumBanner,
   listForums,
   getForum,
   createForum,
@@ -1774,10 +1975,15 @@ const _mockSurface = {
   banForumMember,
   unbanForumMember,
   prepareImageUpload,
+  uploadImageObject,
   finalizeImageUpload,
   replaceAvatar,
   getAuthorizedImagePaths,
   getSignedImageUrls,
+  getImagePreviewUrls,
+  getPublicForumBannerUrls,
+  getMyAvatarAsset,
+  getVisibleAvatarAssets,
   markImageOpened,
   reportImage,
   getStorageUsage,

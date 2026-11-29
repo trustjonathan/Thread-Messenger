@@ -9,6 +9,7 @@ import {
 } from '@/lib/apiClient';
 import type { ConversationSummary } from '@/types/api';
 import { IdenticonAvatar } from './components/IdenticonAvatar';
+import { UserAvatar } from './components/UserAvatar';
 import { getHumanErrorMessage } from './components/ErrorMessage';
 import { showIncomingMessageNotification } from '@/lib/notifications';
 import {
@@ -331,11 +332,11 @@ export default function ChatListPage() {
                       {conv.kind === 'group' ? (
                         <IdenticonAvatar seed={conv.conversationId} label={displayName} size={40} variant="initials" />
                       ) : (
-                        <IdenticonAvatar
+                        <UserAvatar
+                          userId={conv.otherUser?.id ?? 'unknown'}
                           seed={conv.otherUser?.avatarSeed ?? conv.otherUser?.username ?? ''}
                           label={username || displayName}
                           size={40}
-                          userId={conv.otherUser?.id ?? undefined}
                         />
                       )}
 

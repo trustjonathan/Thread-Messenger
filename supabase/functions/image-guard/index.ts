@@ -160,6 +160,66 @@ async function signImages(
   return json(200, { urls }, headers);
 }
 
+/** Anonymous, allow-listed path for active public forum banners only. */
+async function signPublicBanners(
+  body: Record<string, unknown>,
+  config: Env,
+  headers: Record<string, string>
+): Promise<Response> {
+  const supabaseUrl = config.SUPABASE_URL;
+  const anonKey = config.SUPABASE_ANON_KEY;
+  const serviceKey = config.SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !anonKey || !serviceKey) return failure('OPERATION_FAILED', 500, headers);
+
+  const assetIds = Array.isArray(body.assetIds)
+    ? body.assetIds.filter((id): id is string => typeof id === 'string')
+    : [];
+  if (assetIds.length === 0 || assetIds.length > 100) {
+    return failure('VALIDATION_ERROR', 400, headers);
+  }
+
+  const svc = serviceClient(supabaseUrl, serviceKey);
+  const configResult = await svc.rpc('get_image_config');
+  const rawConfig = configResult.data as { signedUrlTtlSeconds?: number } | null;
+  const ttl = Number(rawConfig?.signedUrlTtlSeconds) || DEFAULT_TTL_SECONDS;
+
+  const caller = userClient(supabaseUrl, anonKey, '');
+  const { data: authorized, error: authorizeError } = await caller.rpc(
+    'authorize_public_forum_banner',
+    { p_asset_ids: assetIds }
+  );
+  if (authorizeError || !authorized || authorized.length === 0) {
+    return json(200, { urls: [] }, headers);
+  }
+
+  const paths = authorized as AuthorizedPath[];
+  const grouped = new Map<string, AuthorizedPath[]>();
+  for (const item of paths) {
+    const bucketPaths = grouped.get(item.bucket) ?? [];
+    bucketPaths.push(item);
+    grouped.set(item.bucket, bucketPaths);
+  }
+
+  const expiresAt = new Date(Date.now() + ttl * 1000).toISOString();
+  const urls: Array<{ id: string; url: string; expiresAt: string }> = [];
+
+  for (const [bucket, bucketPaths] of grouped) {
+    const { data: signed, error: signError } = await svc.storage
+      .from(bucket)
+      .createSignedUrls(
+        bucketPaths.map((item) => item.path),
+        ttl
+      );
+    if (signError || !signed) return failure('OPERATION_FAILED', 500, headers);
+    for (const item of signed) {
+      const match = bucketPaths.find((candidate) => candidate.path === item.path);
+      if (match && item.signedUrl) urls.push({ id: match.id, url: item.signedUrl, expiresAt });
+    }
+  }
+
+  return json(200, { urls }, headers);
+}
+
 async function replaceAvatar(
   body: Record<string, unknown>,
   authHeader: string,
@@ -307,6 +367,7 @@ export async function handleImageGuardRequest(
 
   const action = body.action;
   if (action === 'sign') return signImages(body, req.headers.get('Authorization') ?? '', config, headers);
+  if (action === 'signPublicBanners') return signPublicBanners(body, config, headers);
   if (action === 'replaceAvatar') {
     return replaceAvatar(body, req.headers.get('Authorization') ?? '', config, headers);
   }

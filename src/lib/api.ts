@@ -39,6 +39,8 @@ import type {
   AuthorizedImagePath,
   SignedImageUrl,
   StorageUsage,
+  VisibleAvatarAsset,
+  ForumBannerImage,
 } from '../types/api';
 
 /** A conversation member's receipt timestamps, delivered over realtime. */
@@ -1998,6 +2000,8 @@ function mapForumSummary(row: ForumSummaryRow): ForumSummary {
     createdAt: row.created_at,
     memberCount: Number(row.member_count),
     isMember: Boolean(row.is_member),
+    canManageBanner: Boolean(row.can_manage_banner),
+    bannerImageAssetId: row.banner_image_asset_id,
   };
 }
 
@@ -2009,6 +2013,8 @@ function mapForumPost(row: ForumPostRow): ForumPost {
     authorDisplayName: row.author_display_name,
     authorUsername: row.author_username,
     authorAvatarSeed: row.author_avatar_seed,
+    authorAvatarAssetId: row.author_avatar_asset_id,
+    imageAssetId: row.image_asset_id,
     title: row.title,
     body: row.body,
     createdAt: row.created_at,
@@ -2026,6 +2032,8 @@ function mapForumComment(row: ForumCommentRow): ForumComment {
     authorDisplayName: row.author_display_name,
     authorUsername: row.author_username,
     authorAvatarSeed: row.author_avatar_seed,
+    authorAvatarAssetId: row.author_avatar_asset_id,
+    imageAssetId: row.image_asset_id,
     body: row.body,
     createdAt: row.created_at,
     deletedAt: row.deleted_at,
@@ -2056,6 +2064,38 @@ export async function getForumPreview(
       },
       error: null,
     };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+/** Returns only an active forum's banner asset id; safe for signed-out callers. */
+export async function getForumBannerImage(
+  slug: string,
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<ForumBannerImage>> {
+  try {
+    const { data, error } = await client.rpc('get_forum_banner_image', { p_slug: slug });
+    if (error) return { data: null, error: mapError(error) };
+    return { data: { assetId: data?.[0]?.asset_id ?? null }, error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+/** Moderators and owners may replace an uploaded banner for their own forum. */
+export async function setForumBanner(
+  forumId: string,
+  imageAssetId: string | null,
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<void>> {
+  try {
+    const { error } = await client.rpc('set_forum_banner', {
+      p_forum_id: forumId,
+      p_image_asset_id: imageAssetId,
+    });
+    if (error) return { data: null, error: mapError(error) };
+    return { data: undefined, error: null };
   } catch (err) {
     return { data: null, error: mapError(err) };
   }
@@ -2223,7 +2263,7 @@ export async function getPost(
 }
 
 export async function createPost(
-  params: { forumId: string; title: string; body: string },
+  params: { forumId: string; title: string; body: string; imageAssetId?: string },
   client: SupabaseClient<Database> = defaultClient
 ): Promise<ApiResult<ForumPost>> {
   try {
@@ -2231,6 +2271,7 @@ export async function createPost(
       p_forum_id: params.forumId,
       p_title: params.title,
       p_body: params.body,
+      p_image_asset_id: params.imageAssetId,
     });
     if (error) return { data: null, error: mapError(error) };
     const row = data?.[0];
@@ -2270,13 +2311,14 @@ export async function listComments(
 }
 
 export async function createComment(
-  params: { postId: string; body: string },
+  params: { postId: string; body: string; imageAssetId?: string },
   client: SupabaseClient<Database> = defaultClient
 ): Promise<ApiResult<ForumComment>> {
   try {
     const { data, error } = await client.rpc('create_comment', {
       p_post_id: params.postId,
       p_body: params.body,
+      p_image_asset_id: params.imageAssetId,
     });
     if (error) return { data: null, error: mapError(error) };
     const row = data?.[0];
@@ -2498,6 +2540,82 @@ export async function getSignedImageUrls(
     if (error) return { data: null, error: mapError(error) };
     const urls = (data as { urls?: SignedImageUrl[] } | null)?.urls ?? [];
     return { data: urls, error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+/** Uploads bytes to the prepared private bucket path; no public bucket is used. */
+export async function uploadImageObject(
+  params: { prepared: PreparedImageUpload; file: File },
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<void>> {
+  try {
+    const { error } = await client.storage
+      .from(params.prepared.bucket)
+      .upload(params.prepared.path, params.file, {
+        contentType: params.file.type,
+        upsert: false,
+      });
+    if (error) return { data: null, error: mapError(error) };
+    return { data: undefined, error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+/** Renderable signed URLs. In production this is the image-guard response. */
+export async function getImagePreviewUrls(
+  assetIds: string[],
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<SignedImageUrl[]>> {
+  return getSignedImageUrls(assetIds, client);
+}
+
+/** Anonymous image-guard path, restricted to active public forum banners. */
+export async function getPublicForumBannerUrls(
+  assetIds: string[],
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<SignedImageUrl[]>> {
+  try {
+    const { data, error } = await client.functions.invoke('image-guard', {
+      body: { action: 'signPublicBanners', assetIds },
+    });
+    if (error) return { data: null, error: mapError(error) };
+    const urls = (data as { urls?: SignedImageUrl[] } | null)?.urls ?? [];
+    return { data: urls, error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+/** Current user's latest ready uploaded avatar, or null when using a preset. */
+export async function getMyAvatarAsset(
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<string | null>> {
+  try {
+    const { data, error } = await client.rpc('get_my_avatar_asset');
+    if (error) return { data: null, error: mapError(error) };
+    return { data: data ?? null, error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+/** Batched avatar lookup that never exposes assets the caller cannot view. */
+export async function getVisibleAvatarAssets(
+  userIds: string[],
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<VisibleAvatarAsset[]>> {
+  try {
+    const { data, error } = await client.rpc('get_visible_avatar_assets', {
+      p_user_ids: userIds,
+    });
+    if (error) return { data: null, error: mapError(error) };
+    return {
+      data: (data ?? []).map((row) => ({ userId: row.user_id, assetId: row.asset_id })),
+      error: null,
+    };
   } catch (err) {
     return { data: null, error: mapError(err) };
   }

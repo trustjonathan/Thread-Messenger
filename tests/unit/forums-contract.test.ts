@@ -1,10 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import {
   getForumPreview,
+  getForumBannerImage,
+  getPublicForumBannerUrls,
   listForums,
   getForum,
   createForum,
   archiveForum,
+  promoteForumModerator,
+  setForumBanner,
   joinForum,
   leaveForum,
   listPosts,
@@ -17,10 +21,14 @@ import {
   unblockUser,
   reportForumContent,
   resolveReport,
+  finalizeImageUpload,
+  prepareImageUpload,
+  uploadImageObject,
 } from '../../src/lib/api.mock';
 import { mapError } from '../../src/lib/api';
 
 const DEVELOPMENT_ID = 'forum-development';
+const CURRENT_USER_ID = '11111111-1111-1111-1111-111111111111';
 
 describe('forums contract (mock parity)', () => {
   it('preview returns exactly four fields and a generic unavailable error', async () => {
@@ -81,6 +89,7 @@ describe('forums contract (mock parity)', () => {
     expect(alicePost?.authorUsername).toBe('alice');
     expect(alicePost?.authorAvatarSeed).toBe('basil');
     expect(Object.keys(alicePost ?? {}).sort()).toEqual([
+      'authorAvatarAssetId',
       'authorAvatarSeed',
       'authorDisplayName',
       'authorId',
@@ -92,6 +101,7 @@ describe('forums contract (mock parity)', () => {
       'editedAt',
       'forumId',
       'id',
+      'imageAssetId',
       'title',
     ]);
 
@@ -107,6 +117,7 @@ describe('forums contract (mock parity)', () => {
     expect(aliceComment?.authorUsername).toBe('alice');
     expect(aliceComment?.authorAvatarSeed).toBe('basil');
     expect(Object.keys(aliceComment ?? {}).sort()).toEqual([
+      'authorAvatarAssetId',
       'authorAvatarSeed',
       'authorDisplayName',
       'authorId',
@@ -115,6 +126,7 @@ describe('forums contract (mock parity)', () => {
       'createdAt',
       'deletedAt',
       'id',
+      'imageAssetId',
       'postId',
     ]);
   });
@@ -225,6 +237,70 @@ describe('forums contract (mock parity)', () => {
     }
     const extra = await getForumPreview('cooking');
     expect(extra.error?.code).toBe('RATE_LIMITED');
+  });
+
+  it('exposes banner and attachment asset ids without widening forum payloads', async () => {
+    const listed = await listForums({ limit: 1 });
+    expect(Object.keys(listed.data?.items[0] ?? {}).sort()).toEqual([
+      'bannerImageAssetId',
+      'canManageBanner',
+      'createdAt',
+      'description',
+      'id',
+      'isMember',
+      'memberCount',
+      'name',
+      'slug',
+    ]);
+
+    expect((await getForumBannerImage('development')).data?.assetId).toBeNull();
+
+    const promoted = await promoteForumModerator(DEVELOPMENT_ID, CURRENT_USER_ID);
+    expect(promoted.error).toBeNull();
+    expect((await getForum('development')).data?.canManageBanner).toBe(true);
+
+    const prepared = await prepareImageUpload({
+      bucket: 'forum-images',
+      mimeType: 'image/png',
+      sizeBytes: 1024,
+      scopeId: DEVELOPMENT_ID,
+    });
+    expect(prepared.error).toBeNull();
+    const bytes = new Uint8Array([137, 80, 78, 71]);
+    await uploadImageObject({
+      prepared: prepared.data!,
+      file: {
+        type: 'image/png',
+        arrayBuffer: async () => bytes.buffer,
+      } as File,
+    });
+    await finalizeImageUpload(prepared.data!.assetId);
+
+    const banner = await setForumBanner(DEVELOPMENT_ID, prepared.data!.assetId);
+    expect(banner.error).toBeNull();
+    expect((await getForumBannerImage('development')).data?.assetId).toBe(
+      prepared.data!.assetId
+    );
+    expect(
+      (await getPublicForumBannerUrls([prepared.data!.assetId])).data?.map((item) => item.id)
+    ).toEqual([prepared.data!.assetId]);
+
+    const post = await createPost({
+      forumId: DEVELOPMENT_ID,
+      title: 'Image post',
+      body: 'Has an attachment.',
+      imageAssetId: prepared.data!.assetId,
+    });
+    expect(post.error).toBeNull();
+    expect(post.data?.imageAssetId).toBe(prepared.data!.assetId);
+
+    const comment = await createComment({
+      postId: post.data!.id,
+      body: 'Image reply',
+      imageAssetId: prepared.data!.assetId,
+    });
+    expect(comment.error).toBeNull();
+    expect(comment.data?.imageAssetId).toBe(prepared.data!.assetId);
   });
 
   it('maps forum errors without leaking internals', () => {

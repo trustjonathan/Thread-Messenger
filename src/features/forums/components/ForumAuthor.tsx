@@ -1,4 +1,4 @@
-import { IdenticonAvatar } from '@/features/chat/components/IdenticonAvatar';
+import { UserAvatar } from '@/features/chat/components/UserAvatar';
 
 interface ForumAuthorProps {
   authorId: string;
@@ -26,11 +26,11 @@ export function ForumAuthor({
 
   return (
     <div className="flex min-w-0 items-center gap-2">
-      <IdenticonAvatar
+      <UserAvatar
+        userId={authorId}
         seed={avatarSeed ?? username ?? authorId}
         label={label}
         size={compact ? 28 : 36}
-        userId={isOwn ? authorId : undefined}
       />
       <div className="min-w-0 leading-tight">
         <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">

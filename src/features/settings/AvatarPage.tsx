@@ -1,7 +1,16 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef, type ChangeEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { getCurrentUser, updateAvatarSeed } from '@/lib/apiClient';
+import {
+  getCurrentUser,
+  updateAvatarSeed,
+  replaceAvatar,
+} from '@/lib/apiClient';
 import { IdenticonAvatar } from '@/features/chat/components/IdenticonAvatar';
+import {
+  UserAvatar,
+  clearAvatarCache,
+} from '@/features/chat/components/UserAvatar';
+import { uploadValidatedImage } from '@/lib/imageUpload';
 import { AVATAR_PRESETS, getAvatarPreset, getPresetIdForSeed } from '@/lib/avatarPresets';
 import { ArrowLeft, Check, RefreshCw, AlertCircle } from 'lucide-react';
 
@@ -15,6 +24,9 @@ export default function AvatarPage() {
   const [selectedId, setSelectedId] = useState<string>('default');
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [saveError, setSaveError] = useState<string>('');
+  const [uploadState, setUploadState] = useState<'idle' | 'uploading' | 'saved' | 'error'>('idle');
+  const [uploadError, setUploadError] = useState<string>('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // ── Load user ────────────────────────────────────────────────────
   const loadUser = useCallback(async () => {
@@ -64,6 +76,38 @@ export default function AvatarPage() {
     }
   };
 
+  // ── Upload ───────────────────────────────────────────────────────
+  const handleUpload = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setUploadState('uploading');
+    setUploadError('');
+
+    const uploaded = await uploadValidatedImage({
+      file,
+      kind: 'avatar',
+      bucket: 'avatars',
+    });
+    if (uploaded.error || !uploaded.data) {
+      setUploadState('error');
+      setUploadError(uploaded.error?.message ?? 'Could not upload the image.');
+      return;
+    }
+
+    const replaced = await replaceAvatar(uploaded.data);
+    if (replaced.error) {
+      setUploadState('error');
+      setUploadError(replaced.error.message);
+      return;
+    }
+
+    if (userId) clearAvatarCache(userId);
+    setUploadState('saved');
+    setTimeout(() => setUploadState('idle'), 2000);
+  };
+
   // ── Loading state ────────────────────────────────────────────────
   if (pageState === 'loading') {
     return (
@@ -108,29 +152,63 @@ export default function AvatarPage() {
           <h1 className="text-xl font-bold tracking-tight">Choose your avatar</h1>
         </div>
 
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          Pick an avatar that will appear next to your messages and in your profile.
+        <p className="text-sm text-thread-muted">
+          Upload a photo or pick an avatar that will appear next to your messages and in forums.
         </p>
 
         {/* ── Current avatar preview ─────────────────────────────── */}
-        <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3">
+        <section className="bg-thread-surface border border-thread-border rounded-2xl p-5 shadow-sm">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-thread-muted mb-3">
             Current avatar
           </h2>
           <div className="flex items-center gap-4">
-            <IdenticonAvatar
+            <UserAvatar
+              userId={userId || 'current'}
               seed={avatarSeed || username}
               label={username}
               size={64}
-              userId={userId || undefined}
             />
             <div>
-              <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{username}</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-sm font-medium text-thread-text">{username}</p>
+              <p className="text-xs text-thread-muted">
                 Seed: {avatarSeed || username}
               </p>
             </div>
           </div>
+        </section>
+
+        {/* ── Uploaded photo ─────────────────────────────────────── */}
+        <section className="bg-thread-surface border border-thread-border rounded-2xl p-5 shadow-sm space-y-3">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-thread-muted">
+            Upload a photo
+          </h2>
+          <p className="text-xs text-thread-muted">
+            JPG, PNG, or WebP up to 100 KB. A photo replaces the preset avatar everywhere.
+          </p>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={handleUpload}
+            className="hidden"
+            aria-label="Upload avatar image"
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={uploadState === 'uploading'}
+            className="px-4 py-2 rounded-xl font-medium bg-thread-text text-thread-bg min-h-[44px] focus:outline-none focus:ring-2 focus:ring-thread-accent disabled:opacity-60"
+          >
+            {uploadState === 'uploading' ? 'Uploading…' : 'Upload new photo'}
+          </button>
+          {uploadState === 'saved' && (
+            <p className="text-xs flex items-center gap-1" role="status">
+              <Check className="w-3 h-3" aria-hidden="true" /> Photo updated
+            </p>
+          )}
+          {uploadState === 'error' && (
+            <p className="text-xs text-red-500" role="alert">{uploadError}</p>
+          )}
         </section>
 
         {/* ── Gallery ────────────────────────────────────────────── */}

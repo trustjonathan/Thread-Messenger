@@ -284,6 +284,7 @@ export type Database = {
       forums: {
         Row: {
           archived_at: string | null
+          banner_image_asset_id: string | null
           created_at: string
           created_by: string | null
           description: string
@@ -293,6 +294,7 @@ export type Database = {
         }
         Insert: {
           archived_at?: string | null
+          banner_image_asset_id?: string | null
           created_at?: string
           created_by?: string | null
           description: string
@@ -302,6 +304,7 @@ export type Database = {
         }
         Update: {
           archived_at?: string | null
+          banner_image_asset_id?: string | null
           created_at?: string
           created_by?: string | null
           description?: string
@@ -315,6 +318,13 @@ export type Database = {
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forums_banner_image_asset_id_fkey"
+            columns: ["banner_image_asset_id"]
+            isOneToOne: false
+            referencedRelation: "image_assets"
             referencedColumns: ["id"]
           },
         ]
@@ -370,6 +380,7 @@ export type Database = {
           edited_at: string | null
           forum_id: string
           id: string
+          image_asset_id: string | null
           title: string
         }
         Insert: {
@@ -380,6 +391,7 @@ export type Database = {
           edited_at?: string | null
           forum_id: string
           id?: string
+          image_asset_id?: string | null
           title: string
         }
         Update: {
@@ -390,6 +402,7 @@ export type Database = {
           edited_at?: string | null
           forum_id?: string
           id?: string
+          image_asset_id?: string | null
           title?: string
         }
         Relationships: [
@@ -407,6 +420,13 @@ export type Database = {
             referencedRelation: "forums"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "forum_posts_image_asset_id_fkey"
+            columns: ["image_asset_id"]
+            isOneToOne: false
+            referencedRelation: "image_assets"
+            referencedColumns: ["id"]
+          },
         ]
       }
       forum_comments: {
@@ -416,6 +436,7 @@ export type Database = {
           created_at: string
           deleted_at: string | null
           id: string
+          image_asset_id: string | null
           post_id: string
         }
         Insert: {
@@ -424,6 +445,7 @@ export type Database = {
           created_at?: string
           deleted_at?: string | null
           id?: string
+          image_asset_id?: string | null
           post_id: string
         }
         Update: {
@@ -432,6 +454,7 @@ export type Database = {
           created_at?: string
           deleted_at?: string | null
           id?: string
+          image_asset_id?: string | null
           post_id?: string
         }
         Relationships: [
@@ -447,6 +470,13 @@ export type Database = {
             columns: ["post_id"]
             isOneToOne: false
             referencedRelation: "forum_posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forum_comments_image_asset_id_fkey"
+            columns: ["image_asset_id"]
+            isOneToOne: false
+            referencedRelation: "image_assets"
             referencedColumns: ["id"]
           },
         ]
@@ -746,9 +776,24 @@ export type Database = {
         Args: { p_slug: string }
         Returns: { description: string; member_count: number; name: string; slug: string }[]
       }
+      get_forum_banner_image: {
+        Args: { p_slug: string }
+        Returns: { asset_id: string }[]
+      }
+      get_visible_avatar_assets: {
+        Args: { p_user_ids: string[] }
+        Returns: { asset_id: string; user_id: string }[]
+      }
+      get_my_avatar_asset: { Args: never; Returns: string | null }
+      set_forum_banner: {
+        Args: { p_forum_id: string; p_image_asset_id: string | null }
+        Returns: undefined
+      }
       list_forums: {
         Args: { p_cursor_created_at?: string; p_cursor_id?: string; p_limit?: number }
         Returns: {
+          banner_image_asset_id: string | null
+          can_manage_banner: boolean
           created_at: string
           description: string
           id: string
@@ -761,6 +806,8 @@ export type Database = {
       get_forum: {
         Args: { p_slug: string }
         Returns: {
+          banner_image_asset_id: string | null
+          can_manage_banner: boolean
           created_at: string
           description: string
           id: string
@@ -784,6 +831,7 @@ export type Database = {
       list_posts: {
         Args: { p_cursor_created_at?: string; p_cursor_id?: string; p_forum_id: string; p_limit?: number }
         Returns: {
+          author_avatar_asset_id: string | null
           author_avatar_seed: string | null
           author_display_name: string | null
           author_id: string
@@ -795,12 +843,14 @@ export type Database = {
           edited_at: string | null
           forum_id: string
           id: string
+          image_asset_id: string | null
           title: string
         }[]
       }
       get_post: {
         Args: { p_post_id: string }
         Returns: {
+          author_avatar_asset_id: string | null
           author_avatar_seed: string | null
           author_display_name: string | null
           author_id: string
@@ -812,12 +862,14 @@ export type Database = {
           edited_at: string | null
           forum_id: string
           id: string
+          image_asset_id: string | null
           title: string
         }[]
       }
       create_post: {
-        Args: { p_body: string; p_forum_id: string; p_title: string }
+        Args: { p_body: string; p_forum_id: string; p_image_asset_id?: string; p_title: string }
         Returns: {
+          author_avatar_asset_id: string | null
           author_avatar_seed: string | null
           author_display_name: string | null
           author_id: string
@@ -829,12 +881,14 @@ export type Database = {
           edited_at: string | null
           forum_id: string
           id: string
+          image_asset_id: string | null
           title: string
         }[]
       }
       list_comments: {
         Args: { p_cursor_created_at?: string; p_cursor_id?: string; p_limit?: number; p_post_id: string }
         Returns: {
+          author_avatar_asset_id: string | null
           author_avatar_seed: string | null
           author_display_name: string | null
           author_id: string
@@ -843,12 +897,14 @@ export type Database = {
           created_at: string
           deleted_at: string | null
           id: string
+          image_asset_id: string | null
           post_id: string
         }[]
       }
       create_comment: {
-        Args: { p_body: string; p_post_id: string }
+        Args: { p_body: string; p_image_asset_id?: string; p_post_id: string }
         Returns: {
+          author_avatar_asset_id: string | null
           author_avatar_seed: string | null
           author_display_name: string | null
           author_id: string
@@ -857,6 +913,7 @@ export type Database = {
           created_at: string
           deleted_at: string | null
           id: string
+          image_asset_id: string | null
           post_id: string
         }[]
       }
@@ -876,6 +933,10 @@ export type Database = {
         Returns: { bucket: string; id: string; path: string }[]
       }
       authorize_image_read: {
+        Args: { p_asset_ids: string[] }
+        Returns: { bucket: string; expires_in: number; id: string; path: string }[]
+      }
+      authorize_public_forum_banner: {
         Args: { p_asset_ids: string[] }
         Returns: { bucket: string; expires_in: number; id: string; path: string }[]
       }
