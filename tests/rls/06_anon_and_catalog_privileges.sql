@@ -38,6 +38,7 @@ BEGIN
   BEGIN PERFORM public.mark_read(v_fake_uuid); RAISE EXCEPTION 'anon can execute mark_read'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN PERFORM public.report_content(v_fake_uuid, NULL, 'reason'); RAISE EXCEPTION 'anon can execute report_content'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN PERFORM public.update_last_seen(); RAISE EXCEPTION 'anon can execute update_last_seen'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM public.remove_avatar(); RAISE EXCEPTION 'anon can execute remove_avatar'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN PERFORM public.list_forums(); RAISE EXCEPTION 'anon can execute list_forums'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN PERFORM public.get_forum('development'); RAISE EXCEPTION 'anon can execute get_forum'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN PERFORM public.create_forum('x-forum', 'X', 'Desc'); RAISE EXCEPTION 'anon can execute create_forum'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;

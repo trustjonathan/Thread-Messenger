@@ -29,6 +29,7 @@ export interface UserProfilePreview {
   username: string;
   displayName: string;
   avatarSeed?: string | null;
+  avatarAssetId?: string | null;
 }
 
 export interface CurrentUser {
@@ -84,6 +85,7 @@ export interface GroupMember {
   joinedAt: string;
   lastReadAt: string;
   avatarSeed?: string | null;
+  avatarAssetId?: string | null;
 }
 
 export interface MessageCursor {
@@ -111,6 +113,7 @@ export interface ResolvedInvite {
   username: string;
   displayName: string;
   avatarSeed?: string | null;
+  avatarAssetId?: string | null;
 }
 
 /** The only forum payload visible to a signed-out caller. */

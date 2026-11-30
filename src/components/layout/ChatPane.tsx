@@ -56,6 +56,7 @@ interface OtherUser {
   username: string;
   displayName: string;
   avatarSeed?: string | null;
+  avatarAssetId?: string | null;
 }
 
 interface ChatMessage {
@@ -762,6 +763,7 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
               <UserAvatar
                 userId={otherUser?.id ?? 'unknown'}
                 seed={otherUser?.avatarSeed || otherUser?.username || otherDisplayName}
+                assetId={otherUser?.avatarAssetId}
                 label={otherDisplayName}
                 size={32}
               />
@@ -954,6 +956,7 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
                       <UserAvatar
                         userId={sender.userId}
                         seed={sender.avatarSeed || sender.userId}
+                        assetId={sender.avatarAssetId}
                         label={sender.displayName || sender.username}
                         size={18}
                       />

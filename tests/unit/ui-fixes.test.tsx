@@ -1,12 +1,7 @@
 /**
  * ui-fixes.test.tsx
  *
- * Tests for the three UI bugs fixed:
- *   1. Desktop sidebar button order (New chat LEFT, AI RIGHT)
- *   2. AI click on desktop renders in the right pane (not full-window overlay)
- *      AI click on mobile renders as the slide-up sheet
- *   3. ⋮ menu position: dropdown is wrapped in a relative container
- *      (anchors to trigger, not viewport), closes on Escape / outside click.
+ * Tests for sidebar and AI layout behavior.
  *
  * Uses react-dom/server renderToStaticMarkup for structure assertions,
  * plus jsdom-based interaction tests via @testing-library/react where needed.
@@ -82,39 +77,15 @@ function renderSidebar(
   return html;
 }
 
-// ────────────────────────────────────────────────────────────────────────────
-// 1. DESKTOP SIDEBAR BUTTON ORDER
-// ────────────────────────────────────────────────────────────────────────────
-describe('Bug 1 – Desktop sidebar button order', () => {
-  it('desktop: New chat appears BEFORE AI in the bottom bar', () => {
-    const html = renderSidebar({}, 1280);
-    const newChatPos = html.indexOf('aria-label="New chat"');
-    const aiPos = html.indexOf('aria-label="Ask AI"');
-    expect(newChatPos).toBeGreaterThan(-1);
-    expect(aiPos).toBeGreaterThan(-1);
-    // "New chat" must appear before "Ask AI" in the DOM
-    expect(newChatPos).toBeLessThan(aiPos);
-  });
-
-  it('mobile: New chat appears BEFORE AI in the floating buttons', () => {
-    const html = renderSidebar({}, 360);
-    const newChatPos = html.indexOf('aria-label="New chat"');
-    const aiPos = html.indexOf('aria-label="Ask AI"');
-    expect(newChatPos).toBeGreaterThan(-1);
-    expect(aiPos).toBeGreaterThan(-1);
-    expect(newChatPos).toBeLessThan(aiPos);
-  });
-
-  it('desktop: exactly one New chat and one AI button', () => {
-    const html = renderSidebar({}, 1280);
-    expect((html.match(/aria-label="New chat"/g) ?? []).length).toBe(1);
-    expect((html.match(/aria-label="Ask AI"/g) ?? []).length).toBe(1);
-  });
-
-  it('mobile 390px: exactly one New chat and one AI button', () => {
-    const html = renderSidebar({}, 390);
-    expect((html.match(/aria-label="New chat"/g) ?? []).length).toBe(1);
-    expect((html.match(/aria-label="Ask AI"/g) ?? []).length).toBe(1);
+describe('Sidebar action placement', () => {
+  it('does not render duplicate app-wide action buttons', () => {
+    const desktop = renderSidebar({}, 1280);
+    const mobile = renderSidebar({}, 360);
+    for (const html of [desktop, mobile]) {
+      expect(html).not.toContain('aria-label="New chat"');
+      expect(html).not.toContain('aria-label="Ask AI"');
+      expect(html).not.toContain('aria-label="T-Chat"');
+    }
   });
 });
 
@@ -173,12 +144,10 @@ describe('Bug 2 – AiChat component variants', () => {
     expect(html).toContain('aria-label="Close AI assistant"');
   });
 
-  it('desktop sidebar renders AI button (not sheet open by default)', () => {
+  it('does not render a duplicate AI trigger in the sidebar', () => {
     const html = renderSidebar({}, 1280);
-    // Sheet is NOT rendered at startup — no data-testid="ai-sheet"
     expect(html).not.toContain('data-testid="ai-sheet"');
-    // But the AI trigger button is present
-    expect(html).toContain('aria-label="Ask AI"');
+    expect(html).not.toContain('aria-label="Ask AI"');
   });
 });
 

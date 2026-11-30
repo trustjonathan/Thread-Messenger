@@ -4,13 +4,14 @@ import {
   getCurrentUser,
   updateAvatarSeed,
   replaceAvatar,
+  removeAvatar,
 } from '@/lib/apiClient';
 import { IdenticonAvatar } from '@/features/chat/components/IdenticonAvatar';
 import {
   UserAvatar,
   clearAvatarCache,
 } from '@/features/chat/components/UserAvatar';
-import { uploadValidatedImage } from '@/lib/imageUpload';
+import { processAvatarFile, uploadValidatedImage } from '@/lib/imageUpload';
 import { AVATAR_PRESETS, getAvatarPreset, getPresetIdForSeed } from '@/lib/avatarPresets';
 import { ArrowLeft, Check, RefreshCw, AlertCircle } from 'lucide-react';
 
@@ -26,6 +27,10 @@ export default function AvatarPage() {
   const [saveError, setSaveError] = useState<string>('');
   const [uploadState, setUploadState] = useState<'idle' | 'uploading' | 'saved' | 'error'>('idle');
   const [uploadError, setUploadError] = useState<string>('');
+  const [removeState, setRemoveState] = useState<'idle' | 'removing' | 'removed' | 'error'>('idle');
+  const [removeError, setRemoveError] = useState<string>('');
+  const [selectedPreviewUrl, setSelectedPreviewUrl] = useState<string>('');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // ── Load user ────────────────────────────────────────────────────
@@ -82,12 +87,25 @@ export default function AvatarPage() {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
+    if (selectedPreviewUrl) URL.revokeObjectURL(selectedPreviewUrl);
+    setSelectedFile(file);
+    setSelectedPreviewUrl(URL.createObjectURL(file));
+  };
 
+  const handleConfirmedUpload = async () => {
+    if (!selectedFile) return;
     setUploadState('uploading');
     setUploadError('');
 
+    const processed = await processAvatarFile(selectedFile);
+    if (processed.error || !processed.data) {
+      setUploadState('error');
+      setUploadError(processed.error?.message ?? 'Could not process the image.');
+      return;
+    }
+
     const uploaded = await uploadValidatedImage({
-      file,
+      file: processed.data,
       kind: 'avatar',
       bucket: 'avatars',
     });
@@ -105,8 +123,26 @@ export default function AvatarPage() {
     }
 
     if (userId) clearAvatarCache(userId);
+    if (selectedPreviewUrl) URL.revokeObjectURL(selectedPreviewUrl);
+    setSelectedPreviewUrl('');
+    setSelectedFile(null);
     setUploadState('saved');
     setTimeout(() => setUploadState('idle'), 2000);
+  };
+
+  const handleRemove = async () => {
+    if (!window.confirm('Remove your uploaded photo?')) return;
+    setRemoveState('removing');
+    setRemoveError('');
+    const removed = await removeAvatar();
+    if (removed.error) {
+      setRemoveState('error');
+      setRemoveError(removed.error.message);
+      return;
+    }
+    if (userId) clearAvatarCache(userId);
+    setRemoveState('removed');
+    setTimeout(() => setRemoveState('idle'), 2000);
   };
 
   // ── Loading state ────────────────────────────────────────────────
@@ -203,6 +239,46 @@ export default function AvatarPage() {
           >
             {uploadState === 'uploading' ? 'Uploading…' : 'Upload new photo'}
           </button>
+          {selectedPreviewUrl && (
+            <div className="flex items-center gap-3" role="group" aria-label="Circular avatar preview">
+              <img
+                src={selectedPreviewUrl}
+                alt="Selected avatar preview"
+                width={96}
+                height={96}
+                className="h-24 w-24 rounded-full object-cover ring-2 ring-thread-accent"
+              />
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleConfirmedUpload}
+                  disabled={uploadState === 'uploading'}
+                  className="min-h-[44px] rounded-xl bg-thread-text px-4 py-2 font-medium text-thread-bg"
+                >
+                  Use photo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    URL.revokeObjectURL(selectedPreviewUrl);
+                    setSelectedPreviewUrl('');
+                    setSelectedFile(null);
+                  }}
+                  className="min-h-[44px] rounded-xl border border-thread-border px-4 py-2"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={handleRemove}
+            disabled={removeState === 'removing'}
+            className="px-4 py-2 rounded-xl font-medium border border-thread-border text-thread-text min-h-[44px] disabled:opacity-60"
+          >
+            {removeState === 'removing' ? 'Removing…' : 'Remove photo'}
+          </button>
           {uploadState === 'saved' && (
             <p className="text-xs flex items-center gap-1" role="status">
               <Check className="w-3 h-3" aria-hidden="true" /> Photo updated
@@ -210,6 +286,14 @@ export default function AvatarPage() {
           )}
           {uploadState === 'error' && (
             <p className="text-xs text-red-500" role="alert">{uploadError}</p>
+          )}
+          {removeState === 'removed' && (
+            <p className="text-xs flex items-center gap-1" role="status">
+              <Check className="w-3 h-3" aria-hidden="true" /> Photo removed
+            </p>
+          )}
+          {removeState === 'error' && (
+            <p className="text-xs text-red-500" role="alert">{removeError}</p>
           )}
         </section>
 

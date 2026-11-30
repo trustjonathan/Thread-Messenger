@@ -682,6 +682,7 @@ export type Database = {
           last_message_sender_id: string
           member_count: number
           other_avatar_seed: string | null
+          other_avatar_asset_id: string | null
           other_display_name: string | null
           other_last_delivered_at: string | null
           other_last_read_at: string | null
@@ -719,11 +720,11 @@ export type Database = {
       leave_group: { Args: { p_conversation_id: string }; Returns: undefined }
       list_group_members: {
         Args: { p_conversation_id: string }
-        Returns: { user_id: string; username: string; display_name: string; role: string; joined_at: string; last_read_at: string; avatar_seed: string | null }[]
+        Returns: { user_id: string; username: string; display_name: string; avatar_seed: string | null; avatar_asset_id: string | null; role: string; joined_at: string; last_read_at: string }[]
       }
       search_users_by_prefix: {
         Args: { p_query: string }
-        Returns: { id: string; username: string; display_name: string; avatar_seed: string | null }[]
+        Returns: { id: string; username: string; display_name: string; avatar_seed: string | null; avatar_asset_id: string | null }[]
       }
       search_messages: {
         Args: { p_query: string }
@@ -745,6 +746,7 @@ export type Database = {
         Args: { p_username: string }
         Returns: {
           avatar_seed: string | null
+          avatar_asset_id: string | null
           display_name: string
           id: string
           username: string
@@ -787,7 +789,7 @@ export type Database = {
       regenerate_invite_code: { Args: never; Returns: string }
       resolve_invite: {
         Args: { p_code: string }
-        Returns: { username: string; display_name: string; avatar_seed: string | null }[]
+        Returns: { username: string; display_name: string; avatar_seed: string | null; avatar_asset_id: string | null }[]
       }
       redeem_invite: { Args: { p_code: string }; Returns: string }
       get_forum_preview: {
@@ -949,6 +951,10 @@ export type Database = {
       replace_avatar: {
         Args: { p_asset_id: string }
         Returns: { bucket: string; id: string; path: string }[]
+      }
+      remove_avatar: {
+        Args: never
+        Returns: { id: string; bucket: string; path: string }[]
       }
       set_avatar_seed: {
         Args: { p_seed: string }

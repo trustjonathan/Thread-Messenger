@@ -1,12 +1,36 @@
 import React from 'react';
+import { UserAvatar } from './UserAvatar';
 
 interface AvatarProps {
   name: string;
   size?: 'sm' | 'md' | 'lg';
   className?: string;
+  userId?: string;
+  seed?: string | null;
+  assetId?: string | null;
 }
 
-export const Avatar: React.FC<AvatarProps> = ({ name, size = 'md', className = '' }) => {
+export const Avatar: React.FC<AvatarProps> = ({
+  name,
+  size = 'md',
+  className = '',
+  userId,
+  seed,
+  assetId,
+}) => {
+  if (userId) {
+    const pixels = size === 'sm' ? 32 : size === 'lg' ? 48 : 40;
+    return (
+      <UserAvatar
+        userId={userId}
+        seed={seed}
+        assetId={assetId}
+        label={name}
+        size={pixels}
+        className={className}
+      />
+    );
+  }
   const initials = (name || '?')
     .split(' ')
     .filter(Boolean)

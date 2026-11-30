@@ -73,7 +73,8 @@ BEGIN
       ('report_content'::text, 4::int, false),
       ('resolve_report'::text, 2::int, false),
       ('ban_forum_member'::text, 2::int, false),
-      ('unban_forum_member'::text, 2::int, false)
+      ('unban_forum_member'::text, 2::int, false),
+      ('remove_avatar'::text, 0::int, false)
     ) AS expected(name, nargs, anon_expected)
   LOOP
     SELECT p.oid, p.prosecdef, p.proconfig
@@ -116,6 +117,9 @@ BEGIN
       ('is_forum_moderator'::text, 1::int, true),
       ('is_forum_owner'::text, 1::int, true),
       ('is_hidden_forum_author'::text, 1::int, false),
+      ('can_view_avatar'::text, 1::int, false),
+      ('can_view_image_asset'::text, 1::int, false),
+      ('current_avatar_asset_id'::text, 1::int, true),
       ('check_rate_limit'::text, 3::int, false)
     ) AS expected(name, nargs, auth_expected)
   LOOP
@@ -140,7 +144,7 @@ BEGIN
   END LOOP;
 END $$;
 
--- 5. Forum author display RPCs expose exactly the three presentation fields.
+-- 5. Forum author RPCs expose stable asset IDs, never storage paths.
 DO $$
 DECLARE
   v_name text;
@@ -156,7 +160,8 @@ BEGIN
         ARRAY[
           'id', 'forum_id', 'author_id', 'title', 'body', 'created_at',
           'edited_at', 'deleted_at', 'comment_count', 'author_display_name',
-          'author_username', 'author_avatar_seed'
+          'author_username', 'author_avatar_seed', 'author_avatar_asset_id',
+          'image_asset_id'
         ]::text[]
       ),
       (
@@ -165,16 +170,18 @@ BEGIN
         ARRAY[
           'id', 'forum_id', 'author_id', 'title', 'body', 'created_at',
           'edited_at', 'deleted_at', 'comment_count', 'author_display_name',
-          'author_username', 'author_avatar_seed'
+          'author_username', 'author_avatar_seed', 'author_avatar_asset_id',
+          'image_asset_id'
         ]::text[]
       ),
       (
         'create_post'::text,
-        'public.create_post(uuid, text, text)'::text,
+        'public.create_post(uuid, text, text, uuid)'::text,
         ARRAY[
           'id', 'forum_id', 'author_id', 'title', 'body', 'created_at',
           'edited_at', 'deleted_at', 'comment_count', 'author_display_name',
-          'author_username', 'author_avatar_seed'
+          'author_username', 'author_avatar_seed', 'author_avatar_asset_id',
+          'image_asset_id'
         ]::text[]
       ),
       (
@@ -182,15 +189,17 @@ BEGIN
         'public.list_comments(uuid, timestamptz, uuid, integer)'::text,
         ARRAY[
           'id', 'post_id', 'author_id', 'body', 'created_at', 'deleted_at',
-          'author_display_name', 'author_username', 'author_avatar_seed'
+          'author_display_name', 'author_username', 'author_avatar_seed',
+          'author_avatar_asset_id', 'image_asset_id'
         ]::text[]
       ),
       (
         'create_comment'::text,
-        'public.create_comment(uuid, text)'::text,
+        'public.create_comment(uuid, text, uuid)'::text,
         ARRAY[
           'id', 'post_id', 'author_id', 'body', 'created_at', 'deleted_at',
-          'author_display_name', 'author_username', 'author_avatar_seed'
+          'author_display_name', 'author_username', 'author_avatar_seed',
+          'author_avatar_asset_id', 'image_asset_id'
         ]::text[]
       )
     ) AS expected(name, signature, columns)
@@ -209,7 +218,73 @@ BEGIN
   END LOOP;
 END $$;
 
--- 6. No forum table is published to Realtime.
+-- 6. Person-returning avatar RPCs keep nullable asset IDs adjacent to seeds.
+DO $$
+DECLARE
+  v_name text;
+  v_signature text;
+  v_expected text[];
+  v_actual text[];
+BEGIN
+  FOR v_name, v_signature, v_expected IN
+    SELECT * FROM (VALUES
+      (
+        'list_conversations'::text,
+        'public.list_conversations()'::text,
+        ARRAY[
+          'conversation_id', 'created_at', 'kind', 'title', 'description',
+          'created_by', 'other_user_id', 'other_username', 'other_display_name',
+          'other_avatar_seed', 'other_avatar_asset_id', 'member_count',
+          'last_message_id', 'last_message_body', 'last_message_sender_id',
+          'last_message_created_at', 'unread_count', 'other_last_read_at',
+          'other_last_delivered_at'
+        ]::text[]
+      ),
+      (
+        'list_group_members'::text,
+        'public.list_group_members(uuid)'::text,
+        ARRAY[
+          'user_id', 'username', 'display_name', 'avatar_seed',
+          'avatar_asset_id', 'role', 'joined_at', 'last_read_at'
+        ]::text[]
+      ),
+      (
+        'search_user_by_username'::text,
+        'public.search_user_by_username(text)'::text,
+        ARRAY['id', 'username', 'display_name', 'avatar_seed', 'avatar_asset_id']::text[]
+      ),
+      (
+        'search_users_by_prefix'::text,
+        'public.search_users_by_prefix(text)'::text,
+        ARRAY['id', 'username', 'display_name', 'avatar_seed', 'avatar_asset_id']::text[]
+      ),
+      (
+        'resolve_invite'::text,
+        'public.resolve_invite(text)'::text,
+        ARRAY['username', 'display_name', 'avatar_seed', 'avatar_asset_id']::text[]
+      ),
+      (
+        'remove_avatar'::text,
+        'public.remove_avatar()'::text,
+        ARRAY['id', 'bucket', 'path']::text[]
+      )
+    ) AS expected(name, signature, columns)
+  LOOP
+    SELECT array_agg(a.attname::text ORDER BY a.attnum)
+    INTO v_actual
+    FROM pg_proc p
+    JOIN pg_attribute a ON a.attrelid = p.typrelid
+    WHERE p.oid = to_regprocedure(v_signature)
+      AND a.attnum > 0
+      AND NOT a.attisdropped;
+
+    IF v_actual IS DISTINCT FROM v_expected THEN
+      RAISE EXCEPTION 'TEST FAILED: public.% returns %, expected %', v_name, v_actual, v_expected;
+    END IF;
+  END LOOP;
+END $$;
+
+-- 7. No forum table is published to Realtime.
 DO $$
 DECLARE
   v_count int;

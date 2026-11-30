@@ -9,6 +9,7 @@ interface ForumAuthorProps {
   when: string;
   edited?: boolean;
   compact?: boolean;
+  avatarAssetId?: string | null;
 }
 
 export function ForumAuthor({
@@ -20,6 +21,7 @@ export function ForumAuthor({
   when,
   edited = false,
   compact = false,
+  avatarAssetId,
 }: ForumAuthorProps) {
   const label = displayName ?? username ?? 'Member';
   const isOwn = authorId === currentUserId;
@@ -29,6 +31,7 @@ export function ForumAuthor({
       <UserAvatar
         userId={authorId}
         seed={avatarSeed ?? username ?? authorId}
+        assetId={avatarAssetId}
         label={label}
         size={compact ? 28 : 36}
       />

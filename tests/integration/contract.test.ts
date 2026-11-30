@@ -86,6 +86,7 @@ describe('Real Stack Integration Tests (Real JWTs)', { timeout: 40000 }, () => {
     expect(exactResult.data).not.toBeNull();
     expect(exactResult.data?.id).toBe(userBId);
     expect(exactResult.data?.username).toBe(usernameB);
+    expect(exactResult.data?.avatarAssetId).toBeNull();
 
     const partialResult = await searchUserByUsername(usernameB.substring(0, 4), clientA);
     expect(partialResult.error).toBeNull();
@@ -118,6 +119,7 @@ describe('Real Stack Integration Tests (Real JWTs)', { timeout: 40000 }, () => {
     const conv = listed.data?.find((c) => c.conversationId === conversationId);
     expect(conv?.otherUser?.id).toBe(userBId);
     expect(conv?.otherUser?.avatarSeed).toBe('aurora');
+    expect(conv?.otherUser?.avatarAssetId).toBeNull();
 
     const updates: Array<{ userId: string; avatarSeed: string | null }> = [];
     let resynced = false;
@@ -324,6 +326,7 @@ describe('Real Stack Integration Tests (Real JWTs)', { timeout: 40000 }, () => {
     const membersRes = await listGroupMembers(conversationId, clientA);
     expect(membersRes.error).toBeNull();
     expect(membersRes.data?.length).toBe(2);
+    expect(membersRes.data?.every((member) => member.avatarAssetId === null)).toBe(true);
 
     const sendRes = await sendMessage(
       { conversationId, body: 'Group hello', clientId: newClientId() },

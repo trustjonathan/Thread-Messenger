@@ -27,6 +27,17 @@ export const ROUTES = {
  * Never uses CSS class names or fragile markup structure.
  */
 export const SELECTORS = {
+  appNavigation: {
+    root: (page: Page) =>
+      page.getByRole('navigation', { name: 'App navigation' }),
+    chatsTab: (page: Page) =>
+      page.getByRole('link', { name: /^Chats(?:,|$)/ }),
+    forumsTab: (page: Page) =>
+      page.getByRole('link', { name: 'Forums', exact: true }),
+    aiTab: (page: Page) =>
+      page.getByRole('link', { name: 'AI', exact: true }),
+  },
+
   landing: {
     heroHeading: (page: Page) =>
       page.getByRole('heading', { name: 'Text messaging, made clear.', level: 1 }),
@@ -167,7 +178,6 @@ export const SELECTORS = {
   ai: {
     pane: (page: Page) => page.getByTestId('ai-pane'),
     sheet: (page: Page) => page.getByTestId('ai-sheet'),
-    askButton: (page: Page) => page.getByRole('button', { name: 'Ask AI' }),
     closeSheetButton: (page: Page) =>
       page.getByRole('button', { name: 'Close AI assistant' }),
   },
@@ -292,4 +302,19 @@ export function seedSignedInUser(
       })
     );
   }, usernameSet);
+}
+
+export function seedLastAppSection(
+  page: Page,
+  section: 'chats' | 'forums' | 'ai'
+): Promise<void> {
+  return page.addInitScript(
+    ({ userId, lastSection }) => {
+      localStorage.setItem(`thread:last-section:${userId}`, lastSection);
+    },
+    {
+      userId: '11111111-1111-1111-1111-111111111111',
+      lastSection: section,
+    }
+  );
 }

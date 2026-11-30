@@ -7,7 +7,7 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
@@ -228,6 +228,7 @@ function LoadingState() {
 
 export default function ForumPage({ user, authLoading }: ForumPageProps) {
   const { slug } = useParams<{ slug: string }>();
+  const location = useLocation();
   const navigate = useNavigate();
   const loadIdRef = useRef(0);
   const isDesktop = useIsDesktop();
@@ -260,6 +261,21 @@ export default function ForumPage({ user, authLoading }: ForumPageProps) {
   const actionsRef = useRef<HTMLDivElement>(null);
 
   const signedIn = Boolean(user?.usernameSet);
+
+  useEffect(() => {
+    const handleComposeRequest = () => setMobileView('create');
+    window.addEventListener('thread:compose-forum-post', handleComposeRequest);
+
+    const routeState = location.state as { openPostComposer?: boolean } | null;
+    if (routeState?.openPostComposer) {
+      setMobileView('create');
+      navigate(location.pathname, { replace: true, state: null });
+    }
+
+    return () => {
+      window.removeEventListener('thread:compose-forum-post', handleComposeRequest);
+    };
+  }, [location.key, location.pathname, location.state, navigate]);
 
   useEffect(() => {
     if (!actionsOpen) return;
@@ -887,6 +903,7 @@ export default function ForumPage({ user, authLoading }: ForumPageProps) {
               displayName={post.authorDisplayName}
               username={post.authorUsername}
               avatarSeed={post.authorAvatarSeed}
+              avatarAssetId={post.authorAvatarAssetId}
               currentUserId={currentUserId}
               when={formatWhen(post.createdAt)}
               edited={Boolean(post.editedAt)}
@@ -977,6 +994,7 @@ export default function ForumPage({ user, authLoading }: ForumPageProps) {
                         displayName={comment.authorDisplayName}
                         username={comment.authorUsername}
                         avatarSeed={comment.authorAvatarSeed}
+                        avatarAssetId={comment.authorAvatarAssetId}
                         currentUserId={currentUserId}
                         when={formatWhen(comment.createdAt)}
                       />

@@ -101,6 +101,7 @@ test.describe('Forum image uploads', () => {
     await page.goto(ROUTES.settingsAvatar);
 
     await page.getByLabel('Upload avatar image').setInputFiles(PNG_FILE);
+    await page.getByRole('button', { name: 'Use photo' }).click();
     await expect(page.getByRole('status').getByText('Photo updated')).toBeVisible();
 
     const avatar = page.locator('img[aria-label="current_user avatar"]');

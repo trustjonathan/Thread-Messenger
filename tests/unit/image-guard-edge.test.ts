@@ -325,6 +325,40 @@ describe('image-guard edge handler', () => {
     });
   });
 
+  it('removeAvatar retires only the caller-owned photo through the cleanup path', async () => {
+    const user = makeUserClient({
+      rpc: async (name: string) => {
+        if (name === 'remove_avatar') {
+          return {
+            data: [{ id: ASSET_ID, bucket: 'avatars', path: ASSET_PATH }],
+            error: null,
+          };
+        }
+        return { data: null, error: null };
+      },
+    });
+    const service = makeServiceClient();
+    useClients(user, service);
+
+    const response = await handleImageGuardRequest(
+      request({
+        origin: 'https://thread-messenger.onrender.com',
+        authorization: 'Bearer valid',
+        body: { action: 'removeAvatar' },
+      }),
+      CONFIG
+    );
+
+    expect(response.status).toBe(200);
+    expect(await jsonBody(response)).toEqual({ ok: true });
+    expect(user.rpcMock).toHaveBeenCalledExactlyOnceWith('remove_avatar');
+    expect(service.remove).toHaveBeenCalledWith([ASSET_PATH]);
+    expect(service.rpc).toHaveBeenCalledWith('confirm_image_cleanup', {
+      p_asset_ids: [ASSET_ID],
+      p_report_ids: [],
+    });
+  });
+
   it('setAvatarSeed retires the uploaded photo after saving the preset seed', async () => {
     const user = makeUserClient({
       rpc: async (name: string) => {

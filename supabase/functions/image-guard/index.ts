@@ -270,6 +270,29 @@ async function replaceAvatar(
   return json(200, { ok: true }, headers);
 }
 
+async function removeAvatar(
+  authHeader: string,
+  config: Env,
+  headers: Record<string, string>
+): Promise<Response> {
+  const supabaseUrl = config.SUPABASE_URL;
+  const anonKey = config.SUPABASE_ANON_KEY;
+  const serviceKey = config.SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !anonKey || !serviceKey) return failure('OPERATION_FAILED', 500, headers);
+
+  const caller = userClient(supabaseUrl, anonKey, authHeader);
+  if (!(await authenticatedUser(caller, authHeader))) return failure('UNAUTHENTICATED', 401, headers);
+
+  const { data: removedAvatars, error } = await caller.rpc('remove_avatar');
+  if (error || !removedAvatars) return failure('OPERATION_FAILED', 400, headers);
+
+  if (!(await removeRetiredAvatars(removedAvatars as ReplacedAvatar[], config))) {
+    return failure('OPERATION_FAILED', 500, headers);
+  }
+
+  return json(200, { ok: true }, headers);
+}
+
 /** Saves a preset seed and retires any uploaded photo in the same RPC. */
 async function setAvatarSeed(
   body: Record<string, unknown>,
@@ -412,6 +435,9 @@ export async function handleImageGuardRequest(
   if (action === 'signPublicBanners') return signPublicBanners(body, config, headers);
   if (action === 'replaceAvatar') {
     return replaceAvatar(body, req.headers.get('Authorization') ?? '', config, headers);
+  }
+  if (action === 'removeAvatar') {
+    return removeAvatar(req.headers.get('Authorization') ?? '', config, headers);
   }
   if (action === 'setAvatarSeed') {
     return setAvatarSeed(body, req.headers.get('Authorization') ?? '', config, headers);

@@ -16,7 +16,7 @@ const pwaOptions: Partial<VitePWAOptions> = {
     display: 'standalone',
     theme_color: '#4f46e5',
     background_color: '#ffffff',
-    start_url: '/chats',
+    start_url: '/app',
     scope: '/',
     icons: [
       { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },

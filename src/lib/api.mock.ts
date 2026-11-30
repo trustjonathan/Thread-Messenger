@@ -271,7 +271,7 @@ export async function searchUserByUsername(
   await simulateLatency();
   const clean = username.toLowerCase().trim();
   const match = mockStore.users.find((u) => u.username === clean);
-  return { data: match || null, error: null };
+  return { data: match ? visibleMockAvatarPreview(match) : null, error: null };
 }
 
 export async function setUsername(
@@ -353,7 +353,7 @@ export async function listConversations(): Promise<ApiResult<ConversationSummary
       description: null,
       createdBy: null,
       avatarSeed: null,
-      otherUser: c.otherUser,
+      otherUser: visibleMockAvatarPreview(c.otherUser),
       memberCount: 2,
       lastMessage: lastMsg
         ? {
@@ -698,6 +698,7 @@ export async function resolveInvite(code: string): Promise<ApiResult<ResolvedInv
             username: user.username,
             displayName: user.displayName,
             avatarSeed: user.avatarSeed ?? null,
+            avatarAssetId: null,
           },
           error: null,
         };
@@ -873,7 +874,7 @@ export async function searchUsersByPrefix(query: string): Promise<ApiResult<impo
   const results = mockUsers.filter(
     (user) => user.username.startsWith(clean) && user.id !== mockStore.currentUserId
   );
-  return { data: results, error: null };
+  return { data: results.map(visibleMockAvatarPreview), error: null };
 }
 export async function searchMessages(): Promise<ApiResult<Array<{ conversationId: string; messageId: string; body: string; createdAt: string }>>> {
   return { data: [], error: null };
@@ -1093,8 +1094,18 @@ function currentAvatarAssetIdFor(userId: string): string | null {
         asset.kind === 'avatar' &&
         asset.status === 'ready'
     )
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    .sort((a, b) =>
+      b.createdAt.localeCompare(a.createdAt) ||
+      b.id.localeCompare(a.id)
+    );
   return candidates[0]?.id ?? null;
+}
+
+function visibleMockAvatarPreview(user: UserProfilePreview): UserProfilePreview {
+  return {
+    ...user,
+    avatarAssetId: canViewMockAvatar(user.id) ? currentAvatarAssetIdFor(user.id) : null,
+  };
 }
 
 function canViewMockAvatar(userId: string): boolean {
@@ -1787,11 +1798,25 @@ export async function replaceAvatar(assetId: string): Promise<ApiResult<void>> {
   return { data: undefined, error: null };
 }
 
+export async function removeAvatar(): Promise<ApiResult<void>> {
+  for (const asset of mockImageStore.assets.values()) {
+    if (
+      asset.kind === 'avatar' &&
+      asset.ownerId === mockStore.currentUserId &&
+      asset.status === 'ready'
+    ) {
+      asset.status = 'deleted';
+    }
+  }
+  return { data: undefined, error: null };
+}
+
 export async function getAuthorizedImagePaths(assetIds: string[]): Promise<ApiResult<AuthorizedImagePath[]>> {
   const paths: AuthorizedImagePath[] = [];
   for (const id of assetIds) {
     const asset = mockImageStore.assets.get(id);
     if (!asset || asset.status !== 'ready') continue;
+    if (asset.kind === 'avatar' && !canViewMockAvatar(asset.ownerId)) continue;
     paths.push({
       id: asset.id,
       bucket: asset.bucket,
@@ -2022,6 +2047,7 @@ const _mockSurface = {
   uploadImageObject,
   finalizeImageUpload,
   replaceAvatar,
+  removeAvatar,
   getAuthorizedImagePaths,
   getSignedImageUrls,
   getImagePreviewUrls,

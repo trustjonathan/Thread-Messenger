@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  getImagePreviewUrls,
-  getVisibleAvatarAssets,
-} from '@/lib/apiClient';
 import { signedUrlRefreshDelay } from '@/lib/imageStorageConfig';
+import {
+  clearAvatarSigningCache,
+  getStableAvatarUrls,
+  resolveAndSignAvatar,
+} from '@/lib/avatarSigning';
 import { IdenticonAvatar } from './IdenticonAvatar';
 
 interface Props {
@@ -13,6 +14,7 @@ interface Props {
   size?: number;
   variant?: 'identicon' | 'initials';
   className?: string;
+  assetId?: string | null;
 }
 
 interface CachedAvatarUrl {
@@ -33,6 +35,7 @@ const avatarUrlRequests = new Map<string, Promise<CachedAvatarUrl>>();
 export function clearAvatarCache(userId: string): void {
   avatarUrlCache.delete(userId);
   avatarUrlRequests.delete(userId);
+  clearAvatarSigningCache();
   if (typeof window !== 'undefined') {
     window.dispatchEvent(
       new CustomEvent('thread:avatar-updated', { detail: { userId } })
@@ -40,13 +43,7 @@ export function clearAvatarCache(userId: string): void {
   }
 }
 
-function expiryOf(expiresAt: string | undefined): number | null {
-  if (!expiresAt) return null;
-  const parsed = Date.parse(expiresAt);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-async function loadAvatarUrl(userId: string): Promise<CachedAvatarUrl> {
+async function loadAvatarUrl(userId: string, assetId?: string | null): Promise<CachedAvatarUrl> {
   const cached = avatarUrlCache.get(userId);
   if (cached !== undefined) return cached;
 
@@ -55,18 +52,16 @@ async function loadAvatarUrl(userId: string): Promise<CachedAvatarUrl> {
 
   const request = (async () => {
     try {
-      const visible = await getVisibleAvatarAssets([userId]);
-      const assetId = visible.data?.[0]?.assetId;
-      if (!assetId) {
+      const signed = assetId
+        ? (await getStableAvatarUrls([assetId])).get(assetId) ?? null
+        : await resolveAndSignAvatar(userId);
+      if (!signed) {
         avatarUrlCache.set(userId, EMPTY_AVATAR);
         return EMPTY_AVATAR;
       }
-      const signed = await getImagePreviewUrls([assetId]);
-      const url = signed.data?.[0]?.url;
-      if (!url) return FAILED_AVATAR;
       const value: CachedAvatarUrl = {
-        url,
-        expiresAt: expiryOf(signed.data?.[0]?.expiresAt),
+        url: signed.url,
+        expiresAt: signed.expiresAt,
         failed: false,
       };
       avatarUrlCache.set(userId, value);
@@ -91,6 +86,7 @@ export function UserAvatar({
   size = 40,
   variant = 'identicon',
   className = '',
+  assetId,
 }: Props) {
   const [url, setUrl] = useState<string | null>(
     () => avatarUrlCache.get(userId)?.url ?? null
@@ -134,7 +130,7 @@ export function UserAvatar({
       if (timerRef.current) clearTimeout(timerRef.current);
       avatarUrlCache.delete(userId);
       avatarUrlRequests.delete(userId);
-      void loadAvatarUrl(userId).then(apply);
+      void loadAvatarUrl(userId, assetId).then(apply);
     }
 
     function onAvatarUpdated(event: Event) {
@@ -156,7 +152,7 @@ export function UserAvatar({
         window.removeEventListener('thread:avatar-updated', onAvatarUpdated);
       }
     };
-  }, [userId]);
+  }, [userId, assetId]);
 
   if (url) {
     return (
@@ -168,6 +164,7 @@ export function UserAvatar({
         width={size}
         height={size}
         style={{ width: size, height: size }}
+        onError={() => setUrl(null)}
         className={`inline-flex shrink-0 rounded-full border border-black/10 object-cover select-none dark:border-white/10 ${className}`}
       />
     );

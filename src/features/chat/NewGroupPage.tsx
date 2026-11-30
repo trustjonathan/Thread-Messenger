@@ -82,6 +82,7 @@ export default function NewGroupPage() {
               <UserAvatar
                 userId={m.id}
                 seed={m.avatarSeed || m.username}
+                assetId={m.avatarAssetId}
                 label={m.displayName || m.username}
                 size={24}
               />

@@ -107,32 +107,11 @@ describe('Desktop layout (window.innerWidth >= 768)', () => {
     expect(html).not.toContain('to="/chats/new"');
   });
 
-  it('renders both floating buttons at bottom of sidebar', () => {
+  it('leaves app-wide actions to the persistent navigation shell', () => {
     const html = renderSidebarHtml();
-    expect(html).toContain('aria-label="Ask AI"');
-    expect(html).toContain('aria-label="New chat"');
-  });
-
-  it('has exactly one AI button', () => {
-    const html = renderSidebarHtml();
-    const matches = html.match(/aria-label="Ask AI"/g);
-    expect(matches).toHaveLength(1);
-  });
-
-  it('has exactly one New chat button', () => {
-    const html = renderSidebarHtml();
-    const matches = html.match(/aria-label="New chat"/g);
-    expect(matches).toHaveLength(1);
-  });
-
-  it('places T-Chat between New chat and Ask AI', () => {
-    const html = renderSidebarHtml();
-    expect(html.indexOf('aria-label="New chat"')).toBeLessThan(
-      html.indexOf('aria-label="T-Chat"')
-    );
-    expect(html.indexOf('aria-label="T-Chat"')).toBeLessThan(
-      html.indexOf('aria-label="Ask AI"')
-    );
+    expect(html).not.toContain('aria-label="Ask AI"');
+    expect(html).not.toContain('aria-label="New chat"');
+    expect(html).not.toContain('aria-label="T-Chat"');
   });
 });
 
@@ -165,23 +144,11 @@ describe('Mobile layout (window.innerWidth=360)', () => {
     expect(html).not.toContain('to="/chats/new"');
   });
 
-  it('shows both floating action buttons on mobile', () => {
+  it('does not duplicate app-wide actions on mobile', () => {
     const html = renderSidebarHtml({ currentUser: null });
-    expect(html).toContain('aria-label="New chat"');
-    expect(html).toContain('aria-label="T-Chat"');
-    expect(html).toContain('aria-label="Ask AI"');
-  });
-
-  it('hides floating buttons when search is focused', () => {
-    const html = renderSidebarHtml({ currentUser: null });
-    // With search not focused in static render, buttons should appear
-    expect(html).toContain('aria-label="New chat"');
-    expect(html).toContain('aria-label="Ask AI"');
-  });
-
-  it('AI button uses accent color circle', () => {
-    const html = renderSidebarHtml({ currentUser: null });
-    expect(html).toContain('bg-thread-accent');
+    expect(html).not.toContain('aria-label="New chat"');
+    expect(html).not.toContain('aria-label="T-Chat"');
+    expect(html).not.toContain('aria-label="Ask AI"');
   });
 });
 

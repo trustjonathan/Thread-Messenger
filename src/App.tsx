@@ -11,6 +11,7 @@ import { getPendingInviteCode } from '@/lib/inviteStorage';
 import { getPendingForumSlug } from '@/lib/forumStorage';
 import { applyTheme, readThemeOverride, resolveDarkTheme } from '@/lib/theme';
 import type { CurrentUser } from '@/types/api';
+import { AppShell, getLastAppSection } from '@/components/layout/AppShell';
 
 // Pages
 const SignInPage = lazy(() => import('./features/auth/SignInPage'));
@@ -76,7 +77,7 @@ function ProtectedRoute({ user, loading, children }: ProtectedRouteProps) {
 
 /**
  * Guards guest-only routes (/ and /signin):
- * - Signed in with usernameSet -> /chats
+ * - Signed in with usernameSet -> /app (resume the last app section)
  * - Signed in without usernameSet -> /choose-username
  */
 function GuestRoute({
@@ -108,7 +109,7 @@ function GuestRoute({
     if (pendingInvite) {
       return <Navigate to={`/invite/${encodeURIComponent(pendingInvite)}`} replace />;
     }
-    return <Navigate to="/chats" replace />;
+    return <Navigate to="/app" replace />;
   }
 
   return <>{children}</>;
@@ -117,7 +118,7 @@ function GuestRoute({
 /**
  * Guards choose-username route:
  * - Signed out -> /signin
- * - Signed in with usernameSet === true -> /chats
+ * - Signed in with usernameSet === true -> /app
  */
 function ChooseUsernameRoute({
   user,
@@ -145,10 +146,42 @@ function ChooseUsernameRoute({
     if (pendingForum) {
       return <Navigate to={`/f/${encodeURIComponent(pendingForum)}`} replace />;
     }
-    return <Navigate to="/chats" replace />;
+    return <Navigate to="/app" replace />;
   }
 
   return <>{children}</>;
+}
+
+function AppEntryRoute({
+  user,
+  loading,
+}: {
+  user: CurrentUser | null;
+  loading: boolean;
+}) {
+  const location = useLocation();
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen w-full items-center justify-center bg-thread-bg">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-thread-accent-2 border-t-transparent" />
+      </div>
+    );
+  }
+  if (!user) {
+    return <Navigate to="/signin" state={{ from: location }} replace />;
+  }
+  if (!user.usernameSet) {
+    return <Navigate to="/choose-username" replace />;
+  }
+
+  const lastSection = getLastAppSection(user.id);
+  return (
+    <Navigate
+      to={lastSection === 'chats' ? '/chats' : lastSection === 'forums' ? '/forums' : '/ai'}
+      replace
+    />
+  );
 }
 
 export function App() {
@@ -249,10 +282,11 @@ export function App() {
             </div>
           }
         >
+        <AppShell user={user} authLoading={loading}>
         <Routes>
         {/* The public website remains available at the root for every visitor. */}
         <Route path="/" element={<LandingPage />} />
-        <Route path="/app" element={<Navigate to="/chats" replace />} />
+        <Route path="/app" element={<AppEntryRoute user={user} loading={loading} />} />
 
         {/* Invite link landing route */}
         <Route path="/invite/:code" element={<InvitePage />} />
@@ -330,7 +364,7 @@ export function App() {
             </ProtectedRoute>
           }
         />
-        {/* AI pane route — desktop renders AiChat in the right pane inside ChatLayout */}
+        {/* AI section — ChatLayout renders the desktop pane or mobile full page. */}
         <Route
           path="/ai"
           element={
@@ -367,12 +401,13 @@ export function App() {
           path="*"
           element={
             <Navigate
-              to={user ? (user.usernameSet ? '/chats' : '/choose-username') : '/signin'}
+              to={user ? (user.usernameSet ? '/app' : '/choose-username') : '/signin'}
               replace
             />
           }
         />
       </Routes>
+        </AppShell>
         </Suspense>
       <InstallPrompt />
     </BrowserRouter>

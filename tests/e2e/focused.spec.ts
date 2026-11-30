@@ -3,6 +3,7 @@ import {
   ROUTES,
   SELECTORS,
   prepareAppUi,
+  seedLastAppSection,
   seedSignedInUser,
   waitForChatHistoryReady,
 } from './routes';
@@ -43,39 +44,55 @@ test.describe('Focused Thread E2E coverage', () => {
     await expect(SELECTORS.chat.blockMenuItem(page)).toHaveCount(0);
   });
 
-  test('desktop sidebar Ask AI opens the AI pane', async ({ page }) => {
-    test.skip(
-      test.info().project.name !== 'chromium',
-      'Desktop-only layout: ChatLayout keeps the sidebar at >=1024px.'
-    );
-
+  test('AI tab opens the AI page on desktop and phones', async ({ page }) => {
     await seedSignedInUser(page);
     await page.goto(ROUTES.chatList);
 
-    await SELECTORS.ai.askButton(page).click();
+    await SELECTORS.appNavigation.aiTab(page).click();
     await expect(page).toHaveURL(/\/ai$/);
     await expect(SELECTORS.ai.pane(page)).toBeVisible();
     await expect(SELECTORS.ai.sheet(page)).toHaveCount(0);
   });
 
-  // TODO(source): at tablet widths (768-1023px) Sidebar's Ask AI navigates
-  // to /ai, but ChatLayout hides both sidebar and right pane, so nothing is
-  // rendered. Add a tablet-specific assertion once that layout is fixed.
-  test('mobile sidebar Ask AI opens the AI sheet', async ({ page }) => {
-    test.skip(
-      test.info().project.name !== 'Mobile Chrome',
-      'Mobile-only sheet: the sidebar opens AiChat(variant="sheet") below 768px.'
-    );
+  test('the app resumes the last top-level section from /app', async ({ page }) => {
+    await seedSignedInUser(page);
+    await seedLastAppSection(page, 'forums');
+    await page.goto('/app');
+    await expect(page).toHaveURL(/\/forums$/);
+    await expect(SELECTORS.forums.heading(page)).toBeVisible();
+  });
 
+  test('signed-out /app opens the sign-in page', async ({ page }) => {
+    await page.goto('/app');
+    await expect(page).toHaveURL(/\/signin$/);
+  });
+
+  test('Android/browser Back at a tab root returns to the previous section', async ({ page }) => {
     await seedSignedInUser(page);
     await page.goto(ROUTES.chatList);
 
-    await SELECTORS.ai.askButton(page).click();
-    await expect(SELECTORS.ai.sheet(page)).toBeVisible();
-    await expect(SELECTORS.ai.pane(page)).toHaveCount(0);
+    await SELECTORS.appNavigation.forumsTab(page).click();
+    await expect(page).toHaveURL(/\/forums$/);
+    await page.goBack();
 
-    await SELECTORS.ai.closeSheetButton(page).click();
-    await expect(SELECTORS.ai.sheet(page)).toHaveCount(0);
+    await expect(page).toHaveURL(/\/chats$/);
+    await expect(SELECTORS.appNavigation.chatsTab(page)).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+  });
+
+  test('mobile navigation is hidden while a conversation is open', async ({ page }) => {
+    await seedSignedInUser(page);
+    await page.goto(ROUTES.chat(ALICE_CONVERSATION));
+    await expect(SELECTORS.chat.messageHistory(page)).toBeVisible();
+
+    const navigation = SELECTORS.appNavigation.root(page);
+    if (test.info().project.name === 'chromium') {
+      await expect(navigation).toBeVisible();
+    } else {
+      await expect(navigation).toHaveCount(0);
+    }
   });
 
   test('unread badge filters and clears after opening a conversation', async ({ page }) => {
@@ -84,6 +101,10 @@ test.describe('Focused Thread E2E coverage', () => {
 
     const bob = SELECTORS.chatList.conversationItem(page, /Bob Jones/i);
     await expect(bob.getByText('1', { exact: true })).toBeVisible();
+    await expect(SELECTORS.appNavigation.chatsTab(page)).toHaveAttribute(
+      'aria-label',
+      /^Chats, [1-9]\d* unread messages$/
+    );
 
     await SELECTORS.chatList.unreadFilter(page).click();
     await expect(bob).toBeVisible();

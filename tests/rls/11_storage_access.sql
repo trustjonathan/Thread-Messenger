@@ -244,6 +244,21 @@ INSERT INTO public.forum_members (forum_id, user_id, role) VALUES
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '22222222-2222-2222-2222-222222222222', 'member'),
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '33333333-3333-3333-3333-333333333333', 'member'),
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '77777777-7777-7777-7777-777777777777', 'member');
+
+-- C is not in A's conversation; a shared active forum alone grants avatar access.
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub": "33333333-3333-3333-3333-333333333333", "role": "authenticated"}', true);
+DO $$
+DECLARE v_count int;
+BEGIN
+  SELECT count(*) INTO v_count
+  FROM public.authorize_image_read(ARRAY[current_setting('app.avatar_asset_id')::uuid]);
+  IF v_count <> 1 THEN
+    RAISE EXCEPTION 'TEST FAILED: active forum co-member cannot authorize avatar';
+  END IF;
+END $$;
+
+RESET ROLE;
 UPDATE public.forum_members
 SET banned_at = now()
 WHERE forum_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
@@ -252,6 +267,60 @@ UPDATE public.forum_members
 SET left_at = now()
 WHERE forum_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
   AND user_id = '77777777-7777-7777-7777-777777777777';
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub": "33333333-3333-3333-3333-333333333333", "role": "authenticated"}', true);
+DO $$
+DECLARE v_count int;
+BEGIN
+  SELECT count(*) INTO v_count
+  FROM public.authorize_image_read(ARRAY[current_setting('app.avatar_asset_id')::uuid]);
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'TEST FAILED: banned forum member can authorize avatar';
+  END IF;
+END $$;
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub": "77777777-7777-7777-7777-777777777777", "role": "authenticated"}', true);
+DO $$
+DECLARE v_count int;
+BEGIN
+  SELECT count(*) INTO v_count
+  FROM public.authorize_image_read(ARRAY[current_setting('app.avatar_asset_id')::uuid]);
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'TEST FAILED: left forum member can authorize avatar';
+  END IF;
+END $$;
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub": "66666666-6666-6666-6666-666666666666", "role": "authenticated"}', true);
+DO $$
+DECLARE v_count int;
+BEGIN
+  SELECT count(*) INTO v_count
+  FROM public.authorize_image_read(ARRAY[current_setting('app.avatar_asset_id')::uuid]);
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'TEST FAILED: non-member stranger can authorize avatar';
+  END IF;
+END $$;
+
+RESET ROLE;
+INSERT INTO private.platform_admins (user_id)
+VALUES ('66666666-6666-6666-6666-666666666666');
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub": "66666666-6666-6666-6666-666666666666", "role": "authenticated"}', true);
+DO $$
+DECLARE v_count int;
+BEGIN
+  SELECT count(*) INTO v_count
+  FROM public.authorize_image_read(ARRAY[current_setting('app.avatar_asset_id')::uuid]);
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'TEST FAILED: platform admin bypasses avatar visibility';
+  END IF;
+END $$;
+RESET ROLE;
+DELETE FROM private.platform_admins
+WHERE user_id = '66666666-6666-6666-6666-666666666666';
 
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims', '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}', true);
@@ -518,6 +587,78 @@ BEGIN
   WHERE id = current_setting('app.replace_avatar_asset_id')::uuid;
   IF v_status <> 'ready' THEN
     RAISE EXCEPTION 'TEST FAILED: non-owner replace_avatar changed the owner''s asset';
+  END IF;
+END $$;
+
+-- remove_avatar returns only the caller's old paths and is idempotent.
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub": "22222222-2222-2222-2222-222222222222", "role": "authenticated"}', true);
+SELECT
+  set_config('app.remove_b_avatar_id', p.asset_id::text, true),
+  set_config('app.remove_b_avatar_path', p.path, true)
+FROM public.prepare_image_upload('avatars', 'image/png', 100, NULL) AS p;
+INSERT INTO storage.objects (id, bucket_id, name, owner, metadata)
+VALUES (
+  gen_random_uuid(),
+  'avatars',
+  current_setting('app.remove_b_avatar_path'),
+  '22222222-2222-2222-2222-222222222222',
+  jsonb_build_object('size', 100, 'mimetype', 'image/png')
+);
+SELECT public.finalize_image_upload(current_setting('app.remove_b_avatar_id')::uuid);
+
+DO $$
+DECLARE
+  v_count int;
+  v_id uuid;
+  v_path text;
+BEGIN
+  SELECT count(*), (array_agg(id))[1], (array_agg(path))[1]
+  INTO v_count, v_id, v_path
+  FROM public.remove_avatar();
+  IF v_count <> 1
+     OR v_id <> current_setting('app.remove_b_avatar_id')::uuid
+     OR v_path <> current_setting('app.remove_b_avatar_path') THEN
+    RAISE EXCEPTION 'TEST FAILED: remove_avatar did not return only caller-owned path';
+  END IF;
+
+  SELECT count(*) INTO v_count FROM public.remove_avatar();
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'TEST FAILED: remove_avatar is not idempotent';
+  END IF;
+END $$;
+
+RESET ROLE;
+DO $$
+DECLARE v_status text;
+BEGIN
+  SELECT status INTO v_status FROM public.image_assets
+  WHERE id = current_setting('app.avatar_asset_id')::uuid;
+  IF v_status <> 'ready' THEN
+    RAISE EXCEPTION 'TEST FAILED: removing B avatar changed A avatar';
+  END IF;
+END $$;
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}', true);
+DO $$
+DECLARE
+  v_count int;
+  v_id uuid;
+  v_path text;
+BEGIN
+  SELECT count(*), (array_agg(id))[1], (array_agg(path))[1]
+  INTO v_count, v_id, v_path
+  FROM public.remove_avatar();
+  IF v_count <> 1
+     OR v_id <> current_setting('app.avatar_asset_id')::uuid
+     OR v_path <> current_setting('app.avatar_path') THEN
+    RAISE EXCEPTION 'TEST FAILED: owner remove_avatar path mismatch';
+  END IF;
+
+  SELECT count(*) INTO v_count FROM public.remove_avatar();
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'TEST FAILED: owner remove_avatar is not idempotent';
   END IF;
 END $$;
 

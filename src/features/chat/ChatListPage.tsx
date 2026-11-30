@@ -335,6 +335,7 @@ export default function ChatListPage() {
                         <UserAvatar
                           userId={conv.otherUser?.id ?? 'unknown'}
                           seed={conv.otherUser?.avatarSeed ?? conv.otherUser?.username ?? ''}
+                          assetId={conv.otherUser?.avatarAssetId}
                           label={username || displayName}
                           size={40}
                         />

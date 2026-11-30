@@ -1,23 +1,13 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import {
-  listConversations,
-  subscribeToUserMessages,
-  getCurrentUser,
-  markDelivered,
-} from '@/lib/apiClient';
-import type { ConversationSummary, CurrentUser, Message } from '@/types/api';
 import { Sidebar } from './Sidebar';
 import { ChatPane } from './ChatPane';
 import { EmptyState } from './EmptyState';
 import { NewChatContent } from '@/features/chat/NewChatPage';
 import { useIsDesktop } from '@/hooks/useMediaQuery';
 import { useResizableSidebar } from '@/hooks/useResizableSidebar';
-import {
-  useSetAvatarSeedOverride,
-  useSetAvatarSeedOverrides,
-} from '@/lib/avatarOverride';
 import { InviteFriendsModal } from '@/features/chat/components/InviteFriendsModal';
+import { useAppShell } from './AppShell';
 
 // The AI pane pulls in the markdown/KaTeX renderer. Load it only when the
 // user opens Thread AI so the chat shell stays a smaller initial download.
@@ -33,126 +23,17 @@ export default function ChatLayout() {
   const isAiRoute = location.pathname === '/ai';
   const isNewChatRoute = location.pathname === '/chats/new';
   const { width, dragging, handleProps } = useResizableSidebar();
-
-  const [chats, setChats] = useState<ConversationSummary[]>([]);
-  const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [errorCode, setErrorCode] = useState<string | null>(null);
+  const {
+    chats,
+    currentUser,
+    isLoading,
+    isRefreshing,
+    errorCode,
+    mobileNavigationVisible,
+    refreshConversations,
+    updateConversationPreview,
+  } = useAppShell();
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
-  const setAvatarSeedOverride = useSetAvatarSeedOverride();
-  const setAvatarSeedOverrides = useSetAvatarSeedOverrides();
-
-  const chatIdRef = useRef(chatId);
-  chatIdRef.current = chatId;
-
-  const fetchConversations = useCallback(async (isBackground = false) => {
-    if (!isBackground) setIsRefreshing(true);
-    setErrorCode(null);
-    try {
-      const res = await listConversations();
-      if (res?.error) {
-        setErrorCode(res.error.code);
-      } else if (res?.data) {
-        setChats(res.data);
-        setAvatarSeedOverrides(
-          res.data
-            .filter((conv) => conv.kind === 'direct' && conv.otherUser?.id)
-            .map((conv) => ({
-              userId: conv.otherUser!.id,
-              avatarSeed: conv.otherUser!.avatarSeed ?? null,
-            }))
-        );
-      }
-    } catch {
-      setErrorCode('OPERATION_FAILED');
-    } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
-    }
-  }, [setAvatarSeedOverrides]);
-
-  useEffect(() => {
-    let mounted = true;
-    (async () => {
-      try {
-        const userRes = await getCurrentUser();
-        if (mounted && userRes?.data) {
-          setCurrentUser(userRes.data);
-          await fetchConversations();
-        }
-      } catch {
-        // ignore
-      }
-    })();
-
-    return () => {
-      mounted = false;
-    };
-  }, [fetchConversations]);
-
-  // Realtime subscription — only re-subscribe when user changes, not chatId
-  useEffect(() => {
-    if (!currentUser?.id) return;
-
-    const unsubscribe = subscribeToUserMessages(
-      currentUser.id,
-      (incomingMsg: Message) => {
-        const activeId = chatIdRef.current;
-        const isOwnMessage = incomingMsg.senderId === currentUser.id;
-
-        // Reaching the device is distinct from opening the chat, so only
-        // delivery is acknowledged here; read state is set by ChatPane.
-        if (!isOwnMessage) markDelivered(incomingMsg.conversationId).catch(() => {});
-
-        setChats((prev) =>
-          prev.map((conv) => {
-            if (conv.conversationId !== incomingMsg.conversationId) return conv;
-
-            const isActive = conv.conversationId === activeId;
-            const newUnread =
-              isActive || isOwnMessage
-                ? (conv.unreadCount || 0)
-                : (conv.unreadCount || 0) + 1;
-
-            return {
-              ...conv,
-              lastMessage: {
-                id: incomingMsg.id,
-                body: incomingMsg.body,
-                senderId: incomingMsg.senderId,
-                createdAt: incomingMsg.createdAt,
-              },
-              unreadCount: newUnread,
-            };
-          })
-        );
-      },
-      {
-        onResync: () => {
-          fetchConversations(true);
-        },
-        onUpdate: () => {
-          fetchConversations(true);
-        },
-        onDelete: () => {
-          fetchConversations(true);
-        },
-        onReceipt: () => {
-          fetchConversations(true);
-        },
-        onProfileUpdate: (profile) => {
-          setAvatarSeedOverride(profile.userId, profile.avatarSeed);
-        },
-      }
-    );
-
-    return () => {
-      if (typeof unsubscribe === 'function') {
-        unsubscribe();
-      }
-    };
-  }, [currentUser?.id, fetchConversations, setAvatarSeedOverride]);
 
   const handleSelect = useCallback(
     (id: string) => {
@@ -162,34 +43,14 @@ export default function ChatLayout() {
   );
 
   const handleRefresh = () => {
-    fetchConversations();
+    void refreshConversations();
   };
 
   const handleRetry = () => {
-    fetchConversations();
+    void refreshConversations();
   };
 
-  const handleMessageSent = useCallback(
-    (conversationId: string, lastMessage: { body: string; createdAt: string }) => {
-      const activeId = chatIdRef.current;
-      setChats((prev) =>
-        prev.map((conv) => {
-          if (conv.conversationId !== conversationId) return conv;
-          return {
-            ...conv,
-            lastMessage: {
-              id: '',
-              body: lastMessage.body,
-              senderId: currentUser?.id ?? '',
-              createdAt: lastMessage.createdAt,
-            },
-            unreadCount: conv.conversationId === activeId ? 0 : conv.unreadCount || 0,
-          };
-        })
-      );
-    },
-    [currentUser?.id]
-  );
+  const handleMessageSent = updateConversationPreview;
 
   const handleBack = () => {
     navigate('/chats');
@@ -216,13 +77,16 @@ export default function ChatLayout() {
   // On mobile only one column is shown at a time:
   //   - no chatId + not special route → sidebar
   //   - chatId present → chat pane only
-  //   - /chats/new or /ai → let App.tsx route handle (standalone pages for mobile)
+  //   - /chats/new or /ai → full-page content
   const showSidebar = isDesktop || (!chatId && !isAiRoute && !isNewChatRoute);
-  const showChat = isDesktop || !!chatId || isNewChatRoute;
+  const showChat = isDesktop || !!chatId || isNewChatRoute || isAiRoute;
+  const contentHeight = mobileNavigationVisible
+    ? 'h-[calc(100dvh-64px-env(safe-area-inset-bottom))] lg:h-dvh'
+    : 'h-dvh';
 
   return (
     <div
-      className={`flex h-dvh w-full overflow-hidden bg-thread-bg text-thread-text ${
+      className={`flex ${contentHeight} w-full overflow-hidden bg-thread-bg text-thread-text ${
         dragging ? 'cursor-col-resize select-none' : ''
       }`}
     >
@@ -262,8 +126,8 @@ export default function ChatLayout() {
             <div className="flex h-full items-center justify-center" role="status" aria-label="Loading conversations">
               <div className="h-8 w-8 animate-pulse rounded-full border-2 border-thread-soft border-t-thread-accent-2" />
             </div>
-          ) : isDesktop && isAiRoute ? (
-            /* Desktop: AI view in right pane — sidebar still visible */
+          ) : isAiRoute ? (
+            /* AI is a pane on desktop and a full page on phones. */
             <Suspense
               fallback={
                 <div

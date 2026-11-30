@@ -101,13 +101,14 @@ describe('Invite Links API Client Tests', () => {
     expect(res.error).toBeNull();
   });
 
-  it('resolveInvite returns only { username, displayName, avatarSeed } and strips sensitive IDs', async () => {
+  it('resolveInvite keeps public avatar asset IDs null and strips sensitive identifiers', async () => {
     const mockRpc = vi.fn().mockResolvedValue({
       data: [
         {
           username: 'johndoe',
           display_name: 'John Doe',
           avatar_seed: 'seed123',
+          avatar_asset_id: null,
         },
       ],
       error: null,
@@ -120,6 +121,7 @@ describe('Invite Links API Client Tests', () => {
       username: 'johndoe',
       displayName: 'John Doe',
       avatarSeed: 'seed123',
+      avatarAssetId: null,
     });
     // Ensure no sensitive fields leaked
     expect(res.data).not.toHaveProperty('id');
@@ -269,10 +271,16 @@ describe('Invite Links SQL Migration & Contract Parity', () => {
     expect(oldResolve.data).toBeNull();
     expect(oldResolve.error?.code).toBe('INVALID_INVITE');
 
-    // New code resolves only the 3 public fields
+    // New code resolves only the public fields, with no uploaded avatar for an anonymous viewer
     const newResolve = await mockApi.resolveInvite(regen.data!);
     expect(newResolve.error).toBeNull();
-    expect(Object.keys(newResolve.data!).sort()).toEqual(['avatarSeed', 'displayName', 'username']);
+    expect(newResolve.data?.avatarAssetId).toBeNull();
+    expect(Object.keys(newResolve.data!).sort()).toEqual([
+      'avatarAssetId',
+      'avatarSeed',
+      'displayName',
+      'username',
+    ]);
 
     // Self-invite refused with generic INVALID_INVITE
     const selfRedeem = await mockApi.redeemInvite(regen.data!);

@@ -1,5 +1,5 @@
-import { lazy, Suspense, useCallback, useMemo, useState, useEffect, useRef } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useCallback, useMemo, useState, useEffect, useRef } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import {
   Copy,
   MoreVertical,
@@ -8,8 +8,6 @@ import {
   Settings,
   Shield,
   FileText,
-  MessageSquarePlus,
-  Sparkles,
   UserPlus,
   Users,
 } from 'lucide-react';
@@ -20,11 +18,6 @@ import { IdenticonAvatar } from '@/features/chat/components/IdenticonAvatar';
 import { UserAvatar } from '@/features/chat/components/UserAvatar';
 import { getHumanErrorMessage } from '@/features/chat/components/ErrorMessage';
 import { APP_NAME } from '@/lib/constants';
-import { useIsDesktop } from '@/hooks/useMediaQuery';
-
-const AiChat = lazy(() =>
-  import('@/components/layout/AiChat').then((module) => ({ default: module.AiChat }))
-);
 
 type Filter = 'All' | 'Unread' | 'Groups';
 const FILTERS: Filter[] = ['All', 'Unread', 'Groups'];
@@ -53,21 +46,11 @@ export function Sidebar({
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('All');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [isAISheetOpen, setIsAISheetOpen] = useState(false);
-  const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isInviteOpen, setIsInviteOpen] = useState(false);
 
   const menuRef = useRef<HTMLDivElement>(null);
-  const navigate = useNavigate();
   const location = useLocation();
-
-  /**
-   * The desktop layout starts at the shared `lg` breakpoint (1024px).
-   * On lg+ AI opens in the right pane (/ai route); below it, AI opens as a
-   * slide-up sheet. ChatLayout uses the same breakpoint for its two-column view.
-   */
-  const isDesktop = useIsDesktop();
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -140,31 +123,6 @@ export function Sidebar({
   useEffect(() => {
     setIsMenuOpen(false);
   }, [location.pathname]);
-
-  // ── Keyboard open detection (mobile only) ───────────────────────────────────
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
-
-  useEffect(() => {
-    if (isDesktop || typeof window.visualViewport === 'undefined') return;
-    const vv = window.visualViewport;
-    if (!vv) return;
-    const handleResize = () => {
-      setKeyboardOpen(window.innerHeight - vv.height > 150);
-    };
-    vv.addEventListener('resize', handleResize);
-    return () => vv.removeEventListener('resize', handleResize);
-  }, [isDesktop]);
-
-  const hideFloatingButtons = isSearchFocused || keyboardOpen;
-
-  // ── AI button handler ───────────────────────────────────────────────────────
-  const handleAiClick = () => {
-    if (isDesktop) {
-      navigate('/ai');
-    } else {
-      setIsAISheetOpen(true);
-    }
-  };
 
   return (
     <>
@@ -242,6 +200,15 @@ export function Sidebar({
                   <Users className="w-4 h-4" /> Forums
                 </Link>
                 <Link
+                  to="/t-chat"
+                  className="flex min-h-[44px] items-center gap-2.5 px-4 py-2.5 text-sm text-thread-text hover:bg-thread-soft"
+                  role="menuitem"
+                  onClick={() => setIsMenuOpen(false)}
+                >
+                  <span className="flex h-4 w-4 items-center justify-center text-[10px] font-bold">T</span>
+                  T-Chat
+                </Link>
+                <Link
                   to="/settings"
                   className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-thread-text dark:text-thread-text hover:bg-thread-soft dark:hover:bg-thread-soft min-h-[44px]"
                   role="menuitem"
@@ -286,14 +253,10 @@ export function Sidebar({
       <div className="px-3 py-2">
         <label
           className="flex items-center gap-3 rounded-full border border-thread-border bg-thread-surface-2 px-4 py-1.5 transition-colors focus-within:border-thread-accent-2 focus-within:bg-thread-surface focus-within:ring-2 focus-within:ring-thread-accent-tint"
-          onFocus={() => setIsSearchFocused(true)}
-          onBlur={() => setIsSearchFocused(false)}
         >
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            onFocus={() => setIsSearchFocused(true)}
-            onBlur={() => setIsSearchFocused(false)}
             placeholder="Search chats and messages"
             aria-label="Search chats and messages"
             className="min-h-[44px] w-full bg-transparent text-sm text-thread-text outline-none placeholder:text-thread-muted"
@@ -369,6 +332,7 @@ export function Sidebar({
                   <UserAvatar
                     userId={conv.otherUser?.id ?? 'unknown'}
                     seed={conv.otherUser?.avatarSeed ?? conv.otherUser?.username ?? ''}
+                    assetId={conv.otherUser?.avatarAssetId}
                     label={username || displayName}
                     size={40}
                   />
@@ -431,80 +395,7 @@ export function Sidebar({
         </div>
       )}
 
-      {/* ── Mobile FABs: New chat LEFT, AI RIGHT ─────────────────────────── */}
-      {!isDesktop && !hideFloatingButtons && (
-        <>
-          <button
-            type="button"
-            onClick={() => navigate('/chats/new')}
-            className="thread-fab thread-focus-ring fixed bottom-[calc(16px+env(safe-area-inset-bottom))] left-16 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-thread-accent text-white focus:ring-2 focus:ring-thread-accent focus:ring-offset-2 dark:focus:ring-offset-thread-bg"
-            aria-label="New chat"
-            title="New chat"
-          >
-            <MessageSquarePlus className="w-6 h-6" />
-          </button>
-          <Link
-            to="/t-chat"
-            className="thread-chip thread-focus-ring fixed bottom-[calc(20px+env(safe-area-inset-bottom))] left-1/2 z-40 -translate-x-1/2 rounded-full px-5 py-2.5 text-sm font-semibold text-thread-accent-2 shadow-thread hover:-translate-y-0.5 hover:text-thread-accent-2 focus:ring-2 focus:ring-thread-accent"
-            aria-label="T-Chat"
-            title="T-Chat"
-          >
-            T-Chat
-          </Link>
-          <button
-            type="button"
-            onClick={handleAiClick}
-            className="thread-fab thread-focus-ring fixed bottom-[calc(16px+env(safe-area-inset-bottom))] right-16 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-thread-accent text-white focus:ring-2 focus:ring-thread-accent focus:ring-offset-2 dark:focus:ring-offset-thread-bg"
-            aria-label="Ask AI"
-            title="Ask AI"
-          >
-            <Sparkles className="w-6 h-6" />
-          </button>
-        </>
-      )}
-
-      {/* ── Desktop buttons (bottom of chat-list column): New chat LEFT, AI RIGHT ── */}
-      {isDesktop && (
-        <div className="flex justify-between px-4 py-4">
-          {/* New chat – left */}
-          <button
-            type="button"
-            onClick={() => navigate('/chats/new')}
-            className="thread-fab thread-focus-ring flex h-14 w-14 items-center justify-center rounded-full bg-thread-accent text-white focus:ring-2 focus:ring-thread-accent focus:ring-offset-2 dark:focus:ring-offset-thread-bg"
-            aria-label="New chat"
-            title="New chat"
-          >
-            <MessageSquarePlus className="w-6 h-6" />
-          </button>
-          <Link
-            to="/t-chat"
-            className="thread-chip thread-focus-ring inline-flex min-h-11 items-center rounded-full px-5 text-sm font-semibold text-thread-accent-2 shadow-thread focus:ring-2 focus:ring-thread-accent"
-            aria-label="T-Chat"
-            title="T-Chat"
-          >
-            T-Chat
-          </Link>
-          {/* AI – right */}
-          <button
-            type="button"
-            onClick={handleAiClick}
-            className="thread-fab thread-focus-ring flex h-14 w-14 items-center justify-center rounded-full bg-thread-accent text-white focus:ring-2 focus:ring-thread-accent focus:ring-offset-2 dark:focus:ring-offset-thread-bg"
-            aria-label="Ask AI"
-            title="Ask AI"
-          >
-            <Sparkles className="w-6 h-6" />
-          </button>
-        </div>
-      )}
-
       <InviteFriendsModal isOpen={isInviteOpen} onClose={() => setIsInviteOpen(false)} />
-
-      {/* Mobile AI sheet (only shown on mobile) */}
-      {isAISheetOpen && !isDesktop && (
-        <Suspense fallback={null}>
-          <AiChat variant="sheet" onClose={() => setIsAISheetOpen(false)} />
-        </Suspense>
-      )}
     </>
   );
 }

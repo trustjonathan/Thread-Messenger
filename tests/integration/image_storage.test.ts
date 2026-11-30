@@ -358,4 +358,46 @@ describe('Image storage real-stack contract', { timeout: 90000, hookTimeout: 900
     const usage = await getStorageUsage(clientC);
     expect(usage.error?.code).toBe('OPERATION_FAILED');
   });
+
+  it('removes only the caller avatar, returns its path for cleanup, and is idempotent', async () => {
+    const uploadAvatar = async (client: SupabaseClient<Database>) => {
+      const prepared = await prepareImageUpload(
+        { bucket: 'avatars', mimeType: 'image/png', sizeBytes: 100 },
+        client
+      );
+      expect(prepared.error).toBeNull();
+      const uploaded = await client.storage
+        .from('avatars')
+        .upload(prepared.data!.path, pngBlob(), { contentType: 'image/png' });
+      expect(uploaded.error).toBeNull();
+      expect((await finalizeImageUpload(prepared.data!.assetId, client)).error).toBeNull();
+      return prepared.data!;
+    };
+
+    const avatarA = await uploadAvatar(clientA);
+    const avatarB = await uploadAvatar(clientB);
+    const before = await getAuthorizedImagePaths([avatarA.assetId, avatarB.assetId], clientB);
+    expect(before.data?.map((row) => row.id).sort()).toEqual([avatarA.assetId, avatarB.assetId].sort());
+
+    const removedB = await clientB.rpc('remove_avatar');
+    expect(removedB.error).toBeNull();
+    expect(removedB.data).toEqual(
+      expect.arrayContaining([
+        { id: avatarB.assetId, bucket: 'avatars', path: avatarB.path },
+      ])
+    );
+
+    const afterB = await getAuthorizedImagePaths([avatarA.assetId, avatarB.assetId], clientB);
+    expect(afterB.data?.map((row) => row.id)).toEqual([avatarA.assetId]);
+    expect((await clientB.rpc('remove_avatar')).data).toEqual([]);
+
+    const removedA = await clientA.rpc('remove_avatar');
+    expect(removedA.error).toBeNull();
+    expect(removedA.data).toEqual(
+      expect.arrayContaining([
+        { id: avatarA.assetId, bucket: 'avatars', path: avatarA.path },
+      ])
+    );
+    expect((await clientA.rpc('remove_avatar')).data).toEqual([]);
+  });
 });

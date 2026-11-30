@@ -43,6 +43,7 @@ interface OtherUser {
   username: string;
   displayName: string;
   avatarSeed?: string | null;
+  avatarAssetId?: string | null;
 }
 
 interface ChatMessage {
@@ -590,6 +591,7 @@ export default function ChatPage() {
               <UserAvatar
                 userId={otherUser?.id ?? 'unknown'}
                 seed={otherUser?.avatarSeed || otherUser?.username || otherDisplayName}
+                assetId={otherUser?.avatarAssetId}
                 label={otherDisplayName}
                 size={32}
               />
@@ -756,7 +758,13 @@ export default function ChatPage() {
                   if (!sender) return null;
                   return (
                     <div className="flex items-center gap-1.5 mb-1 px-1 text-[11px] text-slate-500 dark:text-slate-400">
-                      <UserAvatar userId={sender.userId} seed={sender.avatarSeed || sender.userId} label={sender.displayName || sender.username} size={18} />
+                      <UserAvatar
+                        userId={sender.userId}
+                        seed={sender.avatarSeed || sender.userId}
+                        assetId={sender.avatarAssetId}
+                        label={sender.displayName || sender.username}
+                        size={18}
+                      />
                       <span className="font-medium">{sender.displayName || sender.username}</span>
                       <span>@{sender.username}</span>
                     </div>

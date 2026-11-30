@@ -14,6 +14,7 @@ interface UserPreview {
   username: string;
   displayName: string;
   avatarSeed?: string | null;
+  avatarAssetId?: string | null;
 }
 
 interface NewChatContentProps {
@@ -206,6 +207,7 @@ export function NewChatContent({ onNavigate, onBack, pane = false }: NewChatCont
               <UserAvatar
                 userId={foundUser.id}
                 seed={foundUser.avatarSeed || foundUser.username}
+                assetId={foundUser.avatarAssetId}
                 label={foundUser.displayName || foundUser.username}
                 size={40}
               />

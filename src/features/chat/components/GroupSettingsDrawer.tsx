@@ -114,6 +114,7 @@ export function GroupSettingsDrawer({ conversationId, title, description, create
                     <UserAvatar
                       userId={u.id}
                       seed={u.avatarSeed || u.username}
+                      assetId={u.avatarAssetId}
                       label={u.displayName || u.username}
                       size={28}
                     />

@@ -294,6 +294,7 @@ export async function searchUserByUsername(
         username: first.username,
         displayName: first.display_name,
         avatarSeed: first.avatar_seed,
+        avatarAssetId: first.avatar_asset_id ?? null,
       },
       error: null,
     };
@@ -373,6 +374,7 @@ export async function listConversations(
             username: row.other_username ?? '',
             displayName: row.other_display_name ?? '',
             avatarSeed: row.other_avatar_seed ?? null,
+            avatarAssetId: row.other_avatar_asset_id ?? null,
           }
         : null,
       memberCount: Number(row.member_count ?? 0),
@@ -1581,6 +1583,7 @@ export async function listGroupMembers(
       joinedAt: r.joined_at,
       lastReadAt: r.last_read_at,
       avatarSeed: r.avatar_seed,
+      avatarAssetId: r.avatar_asset_id ?? null,
     }));
     return { data: members, error: null };
   } catch (err) {
@@ -1601,6 +1604,7 @@ export async function searchUsersByPrefix(
         username: r.username,
         displayName: r.display_name,
         avatarSeed: r.avatar_seed ?? null,
+        avatarAssetId: r.avatar_asset_id ?? null,
       })),
       error: null,
     };
@@ -1930,7 +1934,7 @@ export async function regenerateInviteCode(
 
 /**
  * Resolves an invite code without revealing caller or inviter ID.
- * Returns only { username, displayName, avatarSeed }.
+ * Returns avatar asset IDs only when the caller can view the uploaded image.
  */
 export async function resolveInvite(
   code: string,
@@ -1951,6 +1955,7 @@ export async function resolveInvite(
         username: rows[0].username,
         displayName: rows[0].display_name,
         avatarSeed: rows[0].avatar_seed,
+        avatarAssetId: rows[0].avatar_asset_id ?? null,
       },
       error: null,
     };
@@ -2662,6 +2667,22 @@ export async function replaceAvatar(
       body: { action: 'replaceAvatar', assetId },
     });
     if (error) return { data: null, error: mapError(error) };
+    return { data: undefined, error: null };
+  } catch (err) {
+    return { data: null, error: mapError(err) };
+  }
+}
+
+/** Removes the caller's uploaded avatar and its physical file. */
+export async function removeAvatar(
+  client: SupabaseClient<Database> = defaultClient
+): Promise<ApiResult<void>> {
+  try {
+    const { error } = await client.functions.invoke('image-guard', {
+      body: { action: 'removeAvatar' },
+    });
+    if (error) return { data: null, error: mapError(error) };
+    emitAuthChange(client);
     return { data: undefined, error: null };
   } catch (err) {
     return { data: null, error: mapError(err) };

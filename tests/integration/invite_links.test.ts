@@ -70,13 +70,19 @@ describe('Invite Links Live DB Integration Tests', { timeout: 40000 }, () => {
     expect(codeA1).not.toContain(usernameA);
   });
 
-  it('resolve_invite (anon) returns only { username, displayName, avatarSeed }', async () => {
+  it('resolve_invite (anon) returns profile fields but no uploaded avatar asset ID', async () => {
     const res = await resolveInvite(codeA1, anonClient);
     expect(res.error).toBeNull();
     expect(res.data).toBeTruthy();
     expect(res.data!.username).toBe(usernameA);
     expect(res.data!.displayName).toBe('Inviter A');
-    expect(Object.keys(res.data!).sort()).toEqual(['avatarSeed', 'displayName', 'username']);
+    expect(res.data!.avatarAssetId).toBeNull();
+    expect(Object.keys(res.data!).sort()).toEqual([
+      'avatarAssetId',
+      'avatarSeed',
+      'displayName',
+      'username',
+    ]);
   });
 
   it('resolve_invite returns identical INVALID_INVITE for invalid and malformed codes', async () => {
