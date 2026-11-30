@@ -873,7 +873,7 @@ export default function ForumPage({ user, authLoading }: ForumPageProps) {
   const postsSection = () => (
     <section
       aria-labelledby="forum-posts-heading"
-      className={`thread-scrollbar space-y-4 pb-24 md:pb-0 ${
+      className={`thread-scrollbar space-y-4 pb-[calc(132px+env(safe-area-inset-bottom))] md:pb-0 ${
         isDesktop ? 'md:max-h-[calc(100vh-12rem)] md:overflow-y-auto md:pr-2' : ''
       }`}
     >

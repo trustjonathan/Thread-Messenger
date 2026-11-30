@@ -34,7 +34,7 @@ export function ForumMobileTabs({ active, onChange }: ForumMobileTabsProps) {
       aria-label="Forum views"
       onKeyDown={handleKeyDown}
       className="fixed left-1/2 z-40 flex h-11 -translate-x-1/2 items-center gap-1 rounded-full border border-thread-border bg-thread-surface/95 px-1 shadow-thread backdrop-blur-sm transition-colors motion-reduce:transition-none md:hidden"
-      style={{ bottom: 'calc(16px + env(safe-area-inset-bottom))' }}
+      style={{ bottom: 'calc(82px + env(safe-area-inset-bottom))' }}
     >
       {TABS.map((tab, index) => {
         const selected = tab === active;

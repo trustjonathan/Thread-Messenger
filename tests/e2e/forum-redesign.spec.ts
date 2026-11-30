@@ -89,7 +89,12 @@ test.describe('Forum redesign', () => {
     const box = await tablist.boundingBox();
     expect(box).not.toBeNull();
     expect(box!.height).toBe(44);
-    expect(box!.y + box!.height).toBeLessThanOrEqual(844 - 16);
+    expect(box!.y).toBeGreaterThan(844 - 150);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(844 - 64);
+
+    await page.screenshot({
+      path: 'tests/e2e/screenshots/forum-mobile-tabs-fixed.png',
+    });
 
     await tab(page, 'Posts').focus();
     await page.keyboard.press('ArrowRight');

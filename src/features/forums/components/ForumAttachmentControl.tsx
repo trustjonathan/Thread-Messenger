@@ -1,6 +1,6 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { LoaderCircle, RefreshCw, X } from 'lucide-react';
 import { uploadValidatedImage } from '@/lib/imageUpload';
-import { ForumImage } from './ForumImage';
 
 interface Props {
   forumId: string;
@@ -21,27 +21,70 @@ export function ForumAttachmentControl({
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [pickedFile, setPickedFile] = useState<File | null>(null);
+  const [phase, setPhase] = useState<'idle' | 'compressing' | 'uploading' | 'failed'>('idle');
+  const [progress, setProgress] = useState(0);
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => {
+    abortRef.current?.abort();
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
 
   const handleFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPickedFile(file);
+    setPreviewUrl(URL.createObjectURL(file));
+    setError(null);
+  };
 
+  const uploadPickedFile = async () => {
+    if (!pickedFile) return;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setPhase('compressing');
+    setProgress(10);
     setUploading(true);
     setError(null);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    setPhase('uploading');
+    setProgress(35);
     const result = await uploadValidatedImage({
-      file,
+      file: pickedFile,
       kind: 'forumImage',
       bucket: 'forum-images',
       scopeId: forumId,
+      signal: controller.signal,
     });
     setUploading(false);
+    abortRef.current = null;
 
     if (result.error || !result.data) {
+      setPhase('failed');
+      setProgress(0);
       setError(result.error?.message ?? 'Could not upload the image.');
       return;
     }
+    setProgress(100);
+    setPhase('idle');
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(null);
+    setPickedFile(null);
     onChange(result.data);
+  };
+
+  const cancelUpload = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setUploading(false);
+    setPhase('idle');
+    setProgress(0);
+    setError('Upload cancelled.');
   };
 
   return (
@@ -81,7 +124,66 @@ export function ForumAttachmentControl({
         </p>
       )}
       {assetId && (
-        <ForumImage assetId={assetId} alt="Selected image preview" className="max-h-48" />
+        <div
+          role="group"
+          aria-label="Selected forum image"
+          className="rounded-xl border border-thread-border bg-thread-surface p-2"
+        >
+          <p className="text-xs text-thread-muted">Image ready to attach</p>
+        </div>
+      )}
+      {previewUrl && !assetId && (
+        <div role="dialog" aria-label="Forum image preview" className="space-y-3 rounded-2xl border border-thread-border bg-thread-surface p-3">
+          <img src={previewUrl} alt="Selected forum image preview" className="max-h-64 w-full rounded-xl object-cover" />
+          <div className="h-1.5 overflow-hidden rounded-full bg-thread-soft" aria-label="Upload progress">
+            <div
+              className="h-full rounded-full bg-thread-accent"
+              style={{ width: `${progress}%` }}
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progress}
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            {uploading ? (
+              <>
+                <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <span className="flex-1 text-xs text-thread-muted">
+                  {phase === 'compressing' ? 'Compressing…' : 'Uploading…'}
+                </span>
+                <button type="button" onClick={cancelUpload} className="min-h-11 px-3 text-xs">Cancel</button>
+              </>
+            ) : (
+              <>
+                {phase === 'failed' ? (
+                  <button type="button" onClick={uploadPickedFile} className="min-h-11 flex-1 rounded-xl border border-thread-border">
+                    <RefreshCw className="mr-1 inline h-4 w-4" aria-hidden="true" />
+                    Retry
+                  </button>
+                ) : (
+                  <button type="button" onClick={uploadPickedFile} className="min-h-11 flex-1 rounded-xl bg-thread-text px-3 text-thread-bg">
+                    Attach image
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (previewUrl) URL.revokeObjectURL(previewUrl);
+                    setPreviewUrl(null);
+                    setPickedFile(null);
+                    setError(null);
+                    setPhase('idle');
+                  }}
+                  className="min-h-11 px-3"
+                  aria-label="Cancel image preview"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

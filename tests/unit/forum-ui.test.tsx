@@ -73,7 +73,7 @@ describe('forum mobile tabs', () => {
     expect(html).toContain('aria-selected="true"');
     expect(html).toContain('aria-selected="false"');
     expect(html).toContain('aria-controls="forum-posts-panel"');
-    expect(html).toContain('bottom:calc(16px + env(safe-area-inset-bottom))');
+    expect(html).toContain('bottom:calc(82px + env(safe-area-inset-bottom))');
     expect(html).toContain('h-11');
     expect(html).toContain('motion-reduce:transition-none');
   });

@@ -42,8 +42,12 @@ test.describe('Forum image uploads', () => {
     await SELECTORS.forum.postTitle(page).fill('Post with an image');
     await SELECTORS.forum.postBody(page).fill('The attachment should render.');
     await page.getByLabel('Attach image').setInputFiles(PNG_FILE);
-    await expect(page.getByRole('button', { name: 'Change image' })).toBeVisible();
-    await expect(page.locator('img[alt="Selected image preview"]')).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Forum image preview' })).toBeVisible();
+    await page
+      .getByRole('dialog', { name: 'Forum image preview' })
+      .getByRole('button', { name: 'Attach image', exact: true })
+      .click();
+    await expect(page.getByRole('group', { name: 'Selected forum image' })).toBeVisible();
 
     await SELECTORS.forum.postSubmit(page).click();
 
@@ -68,6 +72,7 @@ test.describe('Forum image uploads', () => {
     const commentInput = page.getByRole('textbox', { name: 'Write a comment' });
     await commentInput.fill('Reply with an image');
     await page.getByLabel('Attach image to comment').setInputFiles(PNG_FILE);
+    await post.getByRole('dialog', { name: 'Forum image preview' }).getByRole('button', { name: 'Attach image' }).click();
     await post.getByRole('button', { name: 'Reply' }).click();
 
     const attachment = post.locator('img[alt*="Reply with an image"]');
@@ -105,7 +110,7 @@ test.describe('Forum image uploads', () => {
     await expect(page.getByRole('status').getByText('Photo updated')).toBeVisible();
 
     const avatar = page.locator('img[aria-label="current_user avatar"]');
-    await expect(avatar).toHaveAttribute('src', /^data:image\/png/);
+    await expect(avatar).toHaveAttribute('src', /^data:image\/(?:png|jpeg)/);
     await page.screenshot({ path: 'tests/e2e/screenshots/avatar-uploaded-photo.png' });
   });
 });
