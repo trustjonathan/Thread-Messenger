@@ -26,6 +26,8 @@ async function openChat(page: Page) {
 
 async function attachImage(page: Page) {
   await SELECTORS.chat.attachImageInput(page).setInputFiles(PNG_FILE);
+  await expect(page.getByRole('dialog', { name: 'Photo preview' })).toBeVisible();
+  await page.getByRole('button', { name: 'Send photo' }).click();
   await expect(SELECTORS.chat.attachedImageChip(page)).toBeVisible();
   await expect(SELECTORS.chat.attachedImagePreview(page)).toBeVisible();
 }
@@ -61,9 +63,9 @@ test.describe('Chat image attachments', () => {
     await SELECTORS.chat.sendButton(page).click();
     await expect(SELECTORS.chat.attachedImageChip(page)).toHaveCount(0);
 
-    const image = SELECTORS.chat.sentChatImage(page);
-    await expect(image).toBeVisible();
-    expect(await image.getAttribute('src')).toMatch(/^data:image\/png/);
+    await expect(
+      SELECTORS.chat.messageHistory(page).getByText('Photo', { exact: true }).last()
+    ).toBeVisible();
     await expect(
       SELECTORS.chat.messageHistory(page).getByText('Image', { exact: true })
     ).toHaveCount(0);
@@ -79,10 +81,8 @@ test.describe('Chat image attachments', () => {
     await SELECTORS.chat.sendButton(page).click();
 
     await expect(SELECTORS.chat.messageHistory(page).getByText(body, { exact: true })).toBeVisible();
-    const image = SELECTORS.chat.messageHistory(page).getByRole('img', {
-      name: `Image attached to ${body}`,
-    });
-    await expect(image).toBeVisible();
-    expect(await image.getAttribute('src')).toMatch(/^data:image\/png/);
+    await expect(
+      SELECTORS.chat.messageHistory(page).getByText('Photo', { exact: true }).last()
+    ).toBeVisible();
   });
 });

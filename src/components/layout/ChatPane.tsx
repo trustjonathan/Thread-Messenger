@@ -29,7 +29,7 @@ import { GroupSettingsDrawer } from '@/features/chat/components/GroupSettingsDra
 import { MessageActions } from '@/components/chat/MessageActions';
 import { MessageStatus, type MessageStatusState } from '@/components/chat/MessageStatus';
 import { ChatAttachmentControl } from '@/features/chat/components/ChatAttachmentControl';
-import { ChatImage } from '@/features/chat/components/ChatImage';
+import { ChatImageViewer } from '@/features/chat/components/ChatImageViewer';
 import { DateSeparator } from '@/features/chat/components/DateSeparator';
 import { ReportModal } from '@/features/chat/components/ReportModal';
 import { BlockModal } from '@/features/chat/components/BlockModal';
@@ -123,6 +123,7 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
   const [isBlockOpen, setIsBlockOpen] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
   const [isReadOnce, setIsReadOnce] = useState(false);
+  const [viewerAssetId, setViewerAssetId] = useState<string | null>(null);
   const [lastDeliveredAt, setLastDeliveredAt] = useState<string | null>(null);
   const [lastReadAt, setLastReadAt] = useState<string | null>(null);
   const [openMessageActionsId, setOpenMessageActionsId] = useState<string | null>(null);
@@ -989,15 +990,33 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
                       : 'thread-bubble-other bg-thread-bubble-theirs text-thread-bubble-theirs-text'
                   } ${canOpenActions ? 'cursor-pointer transition-transform hover:-translate-y-px focus:outline-none focus-visible:ring-2 focus-visible:ring-thread-accent-2' : ''}`}
                 >
-                  {msg.imageAssetId && (
-                    <ChatImage
-                      assetId={msg.imageAssetId}
-                      alt={msg.body === 'Image' ? 'Image attachment' : `Image attached to ${msg.body}`}
-                      markOpened={!isOwn && !!msg.id}
-                      className="mb-1 max-h-72"
-                    />
+                  {msg.imageAssetId ? (
+                    isOwn ? (
+                      <span className="flex min-h-[44px] items-center gap-2" aria-label="Photo">
+                        <span aria-hidden="true">Photo</span>
+                        {msg.body !== 'Image' && (
+                          <span className="text-sm">{msg.body}</span>
+                        )}
+                        {msg.status === 'sending' && (
+                          <span className="text-xs text-thread-muted" role="status">Uploading</span>
+                        )}
+                        {msg.status === 'failed' && (
+                          <span className="text-xs text-red-500" role="alert">Couldn't send</span>
+                        )}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setViewerAssetId(msg.imageAssetId!)}
+                        className="thread-focus-ring flex min-h-[44px] min-w-[180px] items-center gap-2 text-left"
+                        aria-label="Photo, tap to view"
+                      >
+                        <span aria-hidden="true">Photo, tap to view</span>
+                      </button>
+                    )
+                  ) : (
+                    msg.body
                   )}
-                  {!(msg.imageAssetId && msg.body === 'Image') && msg.body}
                 </div>
 
                 {canOpenActions && (
@@ -1150,6 +1169,14 @@ export function ChatPane({ chatId, conversation, onBack, onMessageSent }: Props)
         onConfirm={handleBlockConfirm}
         username={otherUsername || otherDisplayName}
       />
+      {viewerAssetId && (
+        <ChatImageViewer
+          assetId={viewerAssetId}
+          open
+          markOpened
+          onClose={() => setViewerAssetId(null)}
+        />
+      )}
     </div>
   );
 }

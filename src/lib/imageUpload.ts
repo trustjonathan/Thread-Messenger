@@ -129,8 +129,9 @@ export async function uploadValidatedImage(params: {
   kind: ImageKind;
   bucket: PreparedImageUpload['bucket'];
   scopeId?: string;
+  signal?: AbortSignal;
 }): Promise<ApiResult<string>> {
-  const { file, kind, bucket, scopeId } = params;
+  const { file, kind, bucket, scopeId, signal } = params;
   if (!isAllowedImageMimeType(file.type) || !isAllowedImageSize(kind, file.size)) {
     return {
       data: null,
@@ -139,6 +140,9 @@ export async function uploadValidatedImage(params: {
   }
 
   try {
+    if (signal?.aborted) {
+      return { data: null, error: { code: 'VALIDATION_ERROR', message: 'Upload cancelled.' } };
+    }
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (!matchesDeclaredImageType(bytes, file.type as ImageMimeType)) {
       return {
