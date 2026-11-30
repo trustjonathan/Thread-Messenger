@@ -950,6 +950,10 @@ export type Database = {
         Args: { p_asset_id: string }
         Returns: { bucket: string; id: string; path: string }[]
       }
+      set_avatar_seed: {
+        Args: { p_seed: string }
+        Returns: { bucket: string; id: string; path: string }[]
+      }
       authorize_image_read: {
         Args: { p_asset_ids: string[] }
         Returns: { bucket: string; expires_in: number; id: string; path: string }[]

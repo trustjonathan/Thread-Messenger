@@ -80,6 +80,28 @@ function serviceClient(supabaseUrl: string, serviceKey: string) {
   });
 }
 
+/** Removes retired avatar objects and confirms their cleanup in one place. */
+async function removeRetiredAvatars(old: ReplacedAvatar[], config: Env): Promise<boolean> {
+  if (old.length === 0) return true;
+
+  const supabaseUrl = config.SUPABASE_URL;
+  const serviceKey = config.SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceKey) return false;
+
+  const svc = serviceClient(supabaseUrl, serviceKey);
+  for (const bucket of new Set(old.map((item) => item.bucket))) {
+    const paths = old.filter((item) => item.bucket === bucket).map((item) => item.path);
+    const { error: removeError } = await svc.storage.from(bucket).remove(paths);
+    if (removeError) return false;
+  }
+
+  const { error: confirmError } = await svc.rpc('confirm_image_cleanup', {
+    p_asset_ids: old.map((item) => item.id),
+    p_report_ids: [],
+  });
+  return !confirmError;
+}
+
 async function currentUser(
   client: ReturnType<typeof userClient>
 ): Promise<{ id: string } | null> {
@@ -241,21 +263,41 @@ async function replaceAvatar(
   if (error || !oldAvatars) return failure('OPERATION_FAILED', 400, headers);
 
   const old = oldAvatars as ReplacedAvatar[];
-  if (old.length > 0) {
-    const svc = serviceClient(supabaseUrl, serviceKey);
-    for (const bucket of new Set(old.map((item) => item.bucket))) {
-      const paths = old.filter((item) => item.bucket === bucket).map((item) => item.path);
-      const { error: removeError } = await svc.storage.from(bucket).remove(paths);
-      if (removeError) return failure('OPERATION_FAILED', 500, headers);
-    }
-    const { error: confirmError } = await svc.rpc('confirm_image_cleanup', {
-      p_asset_ids: old.map((item) => item.id),
-      p_report_ids: [],
-    });
-    if (confirmError) return failure('OPERATION_FAILED', 500, headers);
+  if (!(await removeRetiredAvatars(old, config))) {
+    return failure('OPERATION_FAILED', 500, headers);
   }
 
   return json(200, { ok: true }, headers);
+}
+
+/** Saves a preset seed and retires any uploaded photo in the same RPC. */
+async function setAvatarSeed(
+  body: Record<string, unknown>,
+  authHeader: string,
+  config: Env,
+  headers: Record<string, string>
+): Promise<Response> {
+  const supabaseUrl = config.SUPABASE_URL;
+  const anonKey = config.SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !anonKey) return failure('OPERATION_FAILED', 500, headers);
+  if (typeof body.seed !== 'string' || body.seed.trim().length > 64) {
+    return failure('VALIDATION_ERROR', 400, headers);
+  }
+
+  const caller = userClient(supabaseUrl, anonKey, authHeader);
+  if (!(await authenticatedUser(caller, authHeader))) return failure('UNAUTHENTICATED', 401, headers);
+
+  const { data: oldAvatars, error } = await caller.rpc('set_avatar_seed', {
+    p_seed: body.seed,
+  });
+  if (error || !oldAvatars) return failure('OPERATION_FAILED', 400, headers);
+
+  const old = oldAvatars as ReplacedAvatar[];
+  if (!(await removeRetiredAvatars(old, config))) {
+    return failure('OPERATION_FAILED', 500, headers);
+  }
+
+  return json(200, { seed: body.seed.trim() }, headers);
 }
 
 async function createReport(
@@ -370,6 +412,9 @@ export async function handleImageGuardRequest(
   if (action === 'signPublicBanners') return signPublicBanners(body, config, headers);
   if (action === 'replaceAvatar') {
     return replaceAvatar(body, req.headers.get('Authorization') ?? '', config, headers);
+  }
+  if (action === 'setAvatarSeed') {
+    return setAvatarSeed(body, req.headers.get('Authorization') ?? '', config, headers);
   }
   if (action === 'report') {
     return createReport(body, req.headers.get('Authorization') ?? '', config, headers);

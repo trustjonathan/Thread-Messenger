@@ -88,6 +88,7 @@ BEGIN
       ('prepare_image_upload'::text, 4::int, false, true),
       ('finalize_image_upload'::text, 1::int, false, true),
       ('replace_avatar'::text, 1::int, false, true),
+      ('set_avatar_seed'::text, 1::int, false, true),
       ('authorize_image_read'::text, 1::int, false, true),
       ('mark_image_opened'::text, 1::int, false, true),
       ('report_image'::text, 2::int, false, true),

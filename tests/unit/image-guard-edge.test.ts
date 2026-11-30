@@ -76,9 +76,11 @@ function makeServiceClient(
     })),
     error: null,
   }));
+  const remove = vi.fn(async () => ({ error: null }));
   return {
-    storage: { from: vi.fn(() => ({ createSignedUrls })) },
+    storage: { from: vi.fn(() => ({ createSignedUrls, remove })) },
     createSignedUrls,
+    remove,
     rpc: vi.fn(rpc),
   };
 }
@@ -320,6 +322,42 @@ describe('image-guard edge handler', () => {
     expect(response.status).toBe(200);
     expect(user.rpcMock).toHaveBeenCalledExactlyOnceWith('replace_avatar', {
       p_asset_id: ASSET_ID,
+    });
+  });
+
+  it('setAvatarSeed retires the uploaded photo after saving the preset seed', async () => {
+    const user = makeUserClient({
+      rpc: async (name: string) => {
+        if (name === 'set_avatar_seed') {
+          return {
+            data: [{ id: ASSET_ID, bucket: 'avatars', path: ASSET_PATH }],
+            error: null,
+          };
+        }
+        return { data: null, error: null };
+      },
+    });
+    const service = makeServiceClient();
+    useClients(user, service);
+
+    const response = await handleImageGuardRequest(
+      request({
+        origin: 'https://thread-messenger.onrender.com',
+        authorization: 'Bearer valid',
+        body: { action: 'setAvatarSeed', seed: ' aurora ' },
+      }),
+      CONFIG
+    );
+
+    expect(response.status).toBe(200);
+    expect(await jsonBody(response)).toEqual({ seed: 'aurora' });
+    expect(user.rpcMock).toHaveBeenCalledExactlyOnceWith('set_avatar_seed', {
+      p_seed: ' aurora ',
+    });
+    expect(service.remove).toHaveBeenCalledWith([ASSET_PATH]);
+    expect(service.rpc).toHaveBeenCalledWith('confirm_image_cleanup', {
+      p_asset_ids: [ASSET_ID],
+      p_report_ids: [],
     });
   });
 

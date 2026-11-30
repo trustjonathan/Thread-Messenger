@@ -26,7 +26,12 @@ test.describe('Message lifecycle', () => {
     await SELECTORS.chat.sendButton(page).click();
 
     await expect(history.getByRole('img', { name: 'Sent' }).last()).toBeVisible();
-    await expect(history.getByRole('img', { name: 'Delivered' }).last()).toBeVisible({ timeout: 6000 });
+
+    // A fast peer can read before the test samples the delivered tick, so the
+    // intermediate state is allowed to be either Delivered or Read.
+    await expect(
+      history.getByRole('img', { name: /^(Delivered|Read)$/ }).last()
+    ).toBeVisible({ timeout: 8000 });
     await expect(history.getByRole('img', { name: 'Read', exact: true }).last()).toBeVisible({
       timeout: 8000,
     });

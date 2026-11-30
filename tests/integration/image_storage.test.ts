@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   finalizeImageUpload,
   getAuthorizedImagePaths,
+  getMyAvatarAsset,
   getOrCreateDirectConversation,
   getStorageUsage,
   loadMessages,
@@ -111,6 +112,33 @@ describe('Image storage real-stack contract', { timeout: 90000, hookTimeout: 900
 
     const download = await clientA.storage.from('avatars').download(prepared.data!.path);
     expect(download.error).not.toBeNull();
+  });
+
+  it('retires an uploaded avatar when a preset seed is saved', async () => {
+    const prepared = await prepareImageUpload(
+      { bucket: 'avatars', mimeType: 'image/png', sizeBytes: 100 },
+      clientA
+    );
+    expect(prepared.error).toBeNull();
+    const uploaded = await clientA.storage
+      .from('avatars')
+      .upload(prepared.data!.path, pngBlob(), { contentType: 'image/png' });
+    expect(uploaded.error).toBeNull();
+    expect((await finalizeImageUpload(prepared.data!.assetId, clientA)).error).toBeNull();
+    expect((await getMyAvatarAsset(clientA)).data).toBe(prepared.data!.assetId);
+
+    const retired = await clientA.rpc('set_avatar_seed', { p_seed: 'aurora' });
+    expect(retired.error).toBeNull();
+    expect(retired.data?.some((row) => row.id === prepared.data!.assetId)).toBe(true);
+    expect((await getMyAvatarAsset(clientA)).data).toBeNull();
+
+    const profile = await clientA
+      .from('profiles')
+      .select('avatar_seed')
+      .eq('id', userAId)
+      .single();
+    expect(profile.error).toBeNull();
+    expect(profile.data?.avatar_seed).toBe('aurora');
   });
 
   it('rejects cross-user and anonymous uploads to a prepared own path', async () => {

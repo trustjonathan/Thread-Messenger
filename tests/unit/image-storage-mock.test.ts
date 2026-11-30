@@ -11,6 +11,7 @@ import {
   prepareImageUpload,
   replaceAvatar,
   reportImage,
+  updateAvatarSeed,
   uploadImageObject,
 } from '../../src/lib/api.mock';
 import * as realApi from '../../src/lib/api';
@@ -122,6 +123,21 @@ describe('image storage contract (mock parity)', () => {
 
     const authorized = await getAuthorizedImagePaths([first.data!.assetId, second.data!.assetId]);
     expect(authorized.data?.map((item) => item.id)).toEqual([second.data!.assetId]);
+  });
+
+  it('clears the uploaded avatar when saving a preset seed', async () => {
+    const prepared = await prepareImageUpload({
+      bucket: 'avatars',
+      mimeType: 'image/png',
+      sizeBytes: 256,
+    });
+    await finalizeImageUpload(prepared.data!.assetId);
+    expect((await getMyAvatarAsset()).data).toBe(prepared.data!.assetId);
+
+    const saved = await updateAvatarSeed('aurora');
+    expect(saved.error).toBeNull();
+    expect(saved.data).toBe('aurora');
+    expect((await getMyAvatarAsset()).data).toBeNull();
   });
 
   it('exposes the current avatar and only visible avatar assets', async () => {

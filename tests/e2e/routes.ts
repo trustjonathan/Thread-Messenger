@@ -132,9 +132,12 @@ export const SELECTORS = {
     readOnceBadge: (page: Page) =>
       page.getByLabel('Read once'),
     // Own message bubbles are the action trigger; the row renders inline below
-    // the bubble instead of in a popover.
+    // the bubble. Wait for the real button so an optimistic message without an
+    // id cannot swallow the click before it becomes editable.
     messageActionsFor: (page: Page, body: string) =>
-      SELECTORS.chat.messageHistory(page).getByText(body, { exact: true }),
+      SELECTORS.chat.messageHistory(page).getByRole('button', {
+        name: `Message actions for ${body}`,
+      }),
     messageActionsRow: (page: Page) =>
       page.getByRole('group', { name: 'Message actions' }),
     copyMenuItem: (page: Page) =>
@@ -195,6 +198,7 @@ export const SELECTORS = {
       page.getByRole('link', { name: 'Browse forums' }).first(),
     actionsMenu: (page: Page) =>
       page.getByRole('button', { name: 'Forum actions' }),
+    createTab: (page: Page) => page.getByRole('tab', { name: 'Create' }),
     joinButton: (page: Page) =>
       page.getByRole('menuitem', { name: 'Join forum' }),
     leaveButton: (page: Page) =>

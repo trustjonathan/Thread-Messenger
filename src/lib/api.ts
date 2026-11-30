@@ -1665,10 +1665,14 @@ export async function updateAvatarSeed(
   client: SupabaseClient<Database> = defaultClient
 ): Promise<ApiResult<string>> {
   try {
-    const { data, error } = await client.rpc('update_avatar_seed', { p_seed: seed });
+    // image-guard saves the seed and retires any uploaded photo in one RPC.
+    const { data, error } = await client.functions.invoke('image-guard', {
+      body: { action: 'setAvatarSeed', seed },
+    });
     if (error) return { data: null, error: mapError(error) };
     emitAuthChange(client);
-    return { data: data as string, error: null };
+    const saved = (data as { seed?: string } | null)?.seed ?? seed;
+    return { data: saved, error: null };
   } catch (err) {
     return { data: null, error: mapError(err) };
   }
@@ -2442,12 +2446,12 @@ export async function unbanForumMember(
 }
 
 /* -------------------------------------------------------------------------- */
-/* Storage foundation: backend contract only. No UI is wired to these yet.    */
+/* Storage foundation: private image contract shared by chat, forum and avatar UI. */
 /* -------------------------------------------------------------------------- */
 
 function imageBucket(value: string): PreparedImageUpload['bucket'] {
   if (value === 'avatars' || value === 'forum-images' || value === 'chat-media') return value;
-  return 'avatars';
+  throw new Error('OPERATION_FAILED: Unsupported image bucket');
 }
 
 function storageUsageFromRow(

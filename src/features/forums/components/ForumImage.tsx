@@ -4,6 +4,7 @@ import {
   getImagePreviewUrls,
   getPublicForumBannerUrls,
 } from '@/lib/apiClient';
+import { useSignedImageUrl } from '@/lib/useSignedImageUrl';
 
 interface ForumImageProps {
   assetId: string;
@@ -13,18 +14,7 @@ interface ForumImageProps {
 
 /** A post or comment attachment. Only authorized signed URLs are rendered. */
 export function ForumImage({ assetId, alt, className = '' }: ForumImageProps) {
-  const [url, setUrl] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    setUrl(null);
-    void getImagePreviewUrls([assetId]).then((result) => {
-      if (active) setUrl(result.data?.[0]?.url ?? null);
-    });
-    return () => {
-      active = false;
-    };
-  }, [assetId]);
+  const url = useSignedImageUrl(assetId, getImagePreviewUrls);
 
   if (!url) return null;
   return (
@@ -44,28 +34,24 @@ interface ForumBannerImageProps {
 
 /** The active public banner. Falls back to the caller's gradient placeholder. */
 export function ForumBannerImage({ assetId, slug }: ForumBannerImageProps) {
-  const [url, setUrl] = useState<string | null>(null);
+  const [resolvedAssetId, setResolvedAssetId] = useState<string | null>(assetId ?? null);
 
   useEffect(() => {
     let active = true;
-    setUrl(null);
+    setResolvedAssetId(assetId ?? null);
 
-    const load = async () => {
-      let id = assetId;
-      if (!id) {
-        const banner = await getForumBannerImage(slug);
-        id = banner.data?.assetId ?? null;
-      }
-      if (!id) return;
-      const result = await getPublicForumBannerUrls([id]);
-      if (active) setUrl(result.data?.[0]?.url ?? null);
-    };
+    if (!assetId) {
+      void getForumBannerImage(slug).then((banner) => {
+        if (active) setResolvedAssetId(banner.data?.assetId ?? null);
+      });
+    }
 
-    void load();
     return () => {
       active = false;
     };
   }, [assetId, slug]);
+
+  const url = useSignedImageUrl(resolvedAssetId, getPublicForumBannerUrls);
 
   if (!url) return null;
   return (

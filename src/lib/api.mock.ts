@@ -904,6 +904,17 @@ export async function updateAvatarSeed(seed: string): Promise<ApiResult<string>>
   const current = mockStore.users.find((u) => u.id === mockStore.currentUserId);
   if (current) current.avatarSeed = nextSeed;
 
+  // Saving a preset (including Default) stops showing this user's uploaded photo.
+  for (const asset of mockImageStore.assets.values()) {
+    if (
+      asset.kind === 'avatar' &&
+      asset.ownerId === mockStore.currentUserId &&
+      asset.status === 'ready'
+    ) {
+      asset.status = 'deleted';
+    }
+  }
+
   emitMockProfileUpdate({
     userId: mockStore.currentUserId,
     avatarSeed: nextSeed,
@@ -1755,11 +1766,21 @@ export async function finalizeImageUpload(assetId: string): Promise<ApiResult<vo
 
 export async function replaceAvatar(assetId: string): Promise<ApiResult<void>> {
   const asset = mockImageStore.assets.get(assetId);
-  if (!asset || asset.kind !== 'avatar' || asset.status !== 'ready') {
+  if (
+    !asset ||
+    asset.kind !== 'avatar' ||
+    asset.status !== 'ready' ||
+    asset.ownerId !== mockStore.currentUserId
+  ) {
     return { data: null, error: mockStorageError('OPERATION_FAILED') };
   }
   for (const [id, previous] of mockImageStore.assets) {
-    if (id !== assetId && previous.kind === 'avatar' && previous.status === 'ready') {
+    if (
+      id !== assetId &&
+      previous.kind === 'avatar' &&
+      previous.ownerId === mockStore.currentUserId &&
+      previous.status === 'ready'
+    ) {
       previous.status = 'deleted';
     }
   }

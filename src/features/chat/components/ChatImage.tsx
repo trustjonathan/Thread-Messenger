@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useRef } from 'react';
 import { getImagePreviewUrls, markImageOpened } from '@/lib/apiClient';
+import { useSignedImageUrl } from '@/lib/useSignedImageUrl';
 
 interface Props {
   assetId: string;
@@ -11,30 +12,21 @@ interface Props {
 
 /** A chat-media attachment. Only authorized signed URLs are rendered. */
 export function ChatImage({ assetId, alt, className = '', markOpened = false }: Props) {
-  const [url, setUrl] = useState<string | null>(null);
+  const url = useSignedImageUrl(assetId, getImagePreviewUrls);
+  const openedAssetRef = useRef<string | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    setUrl(null);
-
-    void getImagePreviewUrls([assetId]).then((result) => {
-      if (active) setUrl(result.data?.[0]?.url ?? null);
-    });
-
-    if (markOpened) {
-      void markImageOpened(assetId).catch(() => {});
-    }
-
-    return () => {
-      active = false;
-    };
-  }, [assetId, markOpened]);
+  const handleLoad = () => {
+    if (!markOpened || openedAssetRef.current === assetId) return;
+    openedAssetRef.current = assetId;
+    void markImageOpened(assetId).catch(() => {});
+  };
 
   if (!url) return null;
   return (
     <img
       src={url}
       alt={alt}
+      onLoad={handleLoad}
       className={`block max-h-72 w-full rounded-xl border border-thread-border object-cover ${className}`}
     />
   );

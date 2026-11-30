@@ -140,6 +140,10 @@ test.describe('Forums UI', () => {
     await expect(SELECTORS.forum.leaveButton(page)).toBeVisible();
     await page.keyboard.press('Escape');
 
+    // Compact viewports keep the composer behind a tab; desktop shows it inline.
+    const createTab = SELECTORS.forum.createTab(page);
+    if (await createTab.isVisible()) await createTab.click();
+
     await SELECTORS.forum.postTitle(page).fill('Forum UI update');
     await SELECTORS.forum.postBody(page).fill('Checking the signed-in flow.');
     await SELECTORS.forum.postSubmit(page).click();

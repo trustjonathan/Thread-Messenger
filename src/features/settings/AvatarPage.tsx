@@ -68,6 +68,7 @@ export default function AvatarPage() {
         return;
       }
       setAvatarSeed(seedToSave);
+      if (userId) clearAvatarCache(userId);
       setSaveState('saved');
       setTimeout(() => setSaveState('idle'), 2000);
     } catch {
@@ -190,6 +191,7 @@ export default function AvatarPage() {
             type="file"
             accept="image/jpeg,image/png,image/webp"
             onChange={handleUpload}
+            disabled={uploadState === 'uploading'}
             className="hidden"
             aria-label="Upload avatar image"
           />

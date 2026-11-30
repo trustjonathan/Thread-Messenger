@@ -2,8 +2,11 @@ import { execSync } from 'child_process';
 import { describe, it, expect, beforeAll } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
+  archiveForum,
   createComment,
   createPost,
+  deleteComment,
+  deletePost,
   finalizeImageUpload,
   getAuthorizedImagePaths,
   getForum,
@@ -19,6 +22,7 @@ import {
 } from '../../src/lib/api';
 import {
   createAuthenticatedClient,
+  createServiceRoleClient,
   createTestClient,
 } from './helpers';
 import type { Database } from '../../src/types/database';
@@ -33,6 +37,7 @@ function pngBlob(sizeBytes = 100): Blob {
 
 describe('Forum images real-stack contract', { timeout: 120000, hookTimeout: 120000 }, () => {
   let anonClient: SupabaseClient<Database>;
+  let service: SupabaseClient<Database>;
   let clientA: SupabaseClient<Database>;
   let clientB: SupabaseClient<Database>;
   let clientC: SupabaseClient<Database>;
@@ -54,8 +59,20 @@ describe('Forum images real-stack contract', { timeout: 120000, hookTimeout: 120
     return prepared.data!.assetId;
   }
 
+  async function expectRetired(assetId: string) {
+    const row = await service
+      .from('image_assets')
+      .select('status, storage_deleted_at')
+      .eq('id', assetId)
+      .single();
+    expect(row.error).toBeNull();
+    expect(row.data?.status).toBe('deleted');
+    expect(row.data?.storage_deleted_at).toBeNull();
+  }
+
   beforeAll(async () => {
     anonClient = createTestClient();
+    service = createServiceRoleClient();
     const stamp = Date.now().toString(36);
 
     const signUp = async (label: string) => {
@@ -131,6 +148,11 @@ describe('Forum images real-stack contract', { timeout: 120000, hookTimeout: 120
     expect(comments.data?.items.find((item) => item.id === comment.data!.id)?.imageAssetId).toBe(
       commentImageId
     );
+
+    expect((await deleteComment(comment.data!.id, clientA)).error).toBeNull();
+    await expectRetired(commentImageId);
+    expect((await deletePost(post.data!.id, clientA)).error).toBeNull();
+    await expectRetired(postImageId);
   });
 
   it('authorizes only the active public banner and keeps preview at four fields', async () => {
@@ -161,13 +183,20 @@ describe('Forum images real-stack contract', { timeout: 120000, hookTimeout: 120
     expect(authorized.error).toBeNull();
     expect(authorized.data?.map((item) => item.id)).toEqual([bannerId]);
 
+    const replacementBannerId = await uploadForumImage(clientA);
+    expect((await setForumBanner(forumId, replacementBannerId, clientA)).error).toBeNull();
+    const replacedForum = await getForum(forumSlug, anonClient);
+    expect(replacedForum.data?.bannerImageAssetId).toBe(replacementBannerId);
+    await expectRetired(bannerId);
+
     expect((await setForumBanner(forumId, null, clientA)).error).toBeNull();
     const removed = await getForumBannerImage(forumSlug, anonClient);
     expect(removed.data?.assetId ?? null).toBeNull();
     const noLongerPublic = await anonClient.rpc('authorize_public_forum_banner', {
-      p_asset_ids: [bannerId],
+      p_asset_ids: [bannerId, replacementBannerId],
     });
     expect(noLongerPublic.data).toEqual([]);
+    await expectRetired(replacementBannerId);
   });
 
   it('exposes uploaded avatars only to owners, peers, and forum co-members', async () => {
@@ -196,5 +225,57 @@ describe('Forum images real-stack contract', { timeout: 120000, hookTimeout: 120
     expect(peerPaths.data?.map((item) => item.id)).toEqual([prepared.data!.assetId]);
     const strangerPaths = await getAuthorizedImagePaths([prepared.data!.assetId], clientC);
     expect(strangerPaths.data).toEqual([]);
+  });
+
+  it('retires banner, post and comment images when a forum is archived', async () => {
+    const bannerId = await uploadForumImage(clientA);
+    const postImageId = await uploadForumImage(clientA);
+    const commentImageId = await uploadForumImage(clientA);
+
+    expect((await setForumBanner(forumId, bannerId, clientA)).error).toBeNull();
+    const post = await createPost(
+      {
+        forumId,
+        title: 'Archive cleanup contract',
+        body: 'This post is attached before the forum is archived.',
+        imageAssetId: postImageId,
+      },
+      clientA
+    );
+    expect(post.error).toBeNull();
+    const comment = await createComment(
+      { postId: post.data!.id, body: 'Archive cleanup comment', imageAssetId: commentImageId },
+      clientA
+    );
+    expect(comment.error).toBeNull();
+
+    execSync(
+      `supabase db query --local "INSERT INTO private.platform_admins (user_id) VALUES ('${userAId}') ON CONFLICT DO NOTHING"`,
+      { encoding: 'utf8', stdio: 'pipe' }
+    );
+    try {
+      expect((await archiveForum(forumId, clientA)).error).toBeNull();
+      await expectRetired(bannerId);
+      await expectRetired(postImageId);
+      await expectRetired(commentImageId);
+    } finally {
+      // Keep the shared seeded forum usable for later runs.
+      execSync(
+        `supabase db query --local "UPDATE public.forums SET archived_at = NULL, banner_image_asset_id = NULL WHERE id = '${forumId}'"`,
+        { encoding: 'utf8', stdio: 'pipe' }
+      );
+      execSync(
+        `supabase db query --local "UPDATE public.forum_comments SET deleted_at = now() WHERE post_id IN (SELECT id FROM public.forum_posts WHERE forum_id = '${forumId}' AND title = 'Archive cleanup contract') AND deleted_at IS NULL"`,
+        { encoding: 'utf8', stdio: 'pipe' }
+      );
+      execSync(
+        `supabase db query --local "UPDATE public.forum_posts SET deleted_at = now() WHERE forum_id = '${forumId}' AND title = 'Archive cleanup contract' AND deleted_at IS NULL"`,
+        { encoding: 'utf8', stdio: 'pipe' }
+      );
+      execSync(
+        `supabase db query --local "DELETE FROM private.platform_admins WHERE user_id = '${userAId}'"`,
+        { encoding: 'utf8', stdio: 'pipe' }
+      );
+    }
   });
 });

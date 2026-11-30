@@ -4,8 +4,9 @@
  * One command: npm run test:image-guard-runtime
  *
  * Starts a local `supabase functions serve image-guard` process with a generated
- * cleanup secret, exercises sign / replaceAvatar / report / cleanup over HTTP,
- * and verifies physical Storage objects and database state through service role.
+ * cleanup secret, exercises sign / replaceAvatar / setAvatarSeed / report /
+ * cleanup over HTTP, and verifies physical Storage objects and database state
+ * through service role.
  * The cleanup secret is generated in memory, written to a temporary env file
  * for the child process, and deleted when the script exits.
  */
@@ -323,6 +324,43 @@ async function main() {
   assert(
     !(afterReplace.data ?? []).some((item) => item.name === oldAvatar.fileName),
     'replaceAvatar removed the old physical object'
+  );
+
+  // setAvatarSeed: saving a preset seed also retires an uploaded photo.
+  const presetAvatar = await makeAvatar(clientA);
+  const presetSaved = await callImageGuard(
+    url,
+    { action: 'setAvatarSeed', seed: 'aurora' },
+    { token: userA.token }
+  );
+  const presetSavedBody = await presetSaved.json();
+  assert(
+    presetSaved.status === 200 && presetSavedBody.seed === 'aurora',
+    'setAvatarSeed returned the saved seed'
+  );
+  const presetRow = await service
+    .from('image_assets')
+    .select('status, storage_deleted_at')
+    .eq('id', presetAvatar.assetId)
+    .single();
+  assert(
+    presetRow.data?.status === 'deleted' && Boolean(presetRow.data.storage_deleted_at),
+    'setAvatarSeed marked the uploaded avatar cleaned'
+  );
+  const presetProfile = await clientA
+    .from('profiles')
+    .select('avatar_seed')
+    .eq('id', userA.id)
+    .single();
+  assert(
+    !presetProfile.error && presetProfile.data?.avatar_seed === 'aurora',
+    'setAvatarSeed saved the preset seed'
+  );
+  const afterPreset = await service.storage.from('avatars').list(presetAvatar.prefix);
+  assert(!afterPreset.error, 'listed avatars prefix after preset save');
+  assert(
+    !(afterPreset.data ?? []).some((item) => item.name === presetAvatar.fileName),
+    'setAvatarSeed removed the physical object'
   );
 
   // report: a private quarantine snapshot is copied and attached once.
